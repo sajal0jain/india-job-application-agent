@@ -104,12 +104,13 @@ def resume_html(facts, selection):
 
     def page(items, first):
         name = contacts["Name"]
-        header = f"<h1>{escape(name)}</h1>"
+        header = f"<header><h1>{escape(name)}</h1>"
         expected.append(name)
         if first:
             details = [contacts[key] for key in ("Email", "Phone", "Location") if key in contacts]
             header += "<p>" + escape(" | ".join(details)) + "</p>"
             expected.extend(details)
+        header += "</header>"
         for section in CV_SECTIONS:
             entries = [f["text"] for f in items if f["section"] == section]
             if entries:
@@ -121,9 +122,14 @@ def resume_html(facts, selection):
     second = page(section_order[split:], False)
     return (
         '<!doctype html><html lang="en"><meta charset="utf-8"><title>Resume</title><style>'
-        '@page{size:A4;margin:19mm}body{font:11pt Arial,sans-serif;color:#111}'
-        'main+main{break-before:page}h1{font-size:22pt;margin:0 0 9pt}'
-        'h2{font-size:12pt;margin:15pt 0 5pt;break-after:avoid}'
+        '@page{size:A4;margin:19mm}body{margin:0;font:11pt Arial,sans-serif;color:#172735}'
+        'main+main{break-before:page}'
+        'header{border-top:2pt solid #846139;border-bottom:1px solid #d7dfe1;padding:9pt 0 7pt}'
+        'h1{font:400 30pt/1.08 Georgia,serif;margin:0 0 5pt;overflow-wrap:anywhere}'
+        'header p{font-size:9pt;color:#45606e}'
+        'main+main h1{font-size:17pt}'
+        'h2{font:700 13pt Georgia,serif;margin:13pt 0 5pt;border-bottom:1px solid #d7dfe1;'
+        'padding-bottom:3pt;break-after:avoid}'
         'p{margin:0 0 8pt;line-height:1.34;break-inside:avoid;overflow-wrap:anywhere}'
         '</style>' + first + second + '</html>', expected,
     )

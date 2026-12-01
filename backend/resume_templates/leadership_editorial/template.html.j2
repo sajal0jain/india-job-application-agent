@@ -1,0 +1,33 @@
+{% extends "modern/template.html.j2" %}
+{% block design %}
+:root {
+  --ink: #172735;
+  --muted: #45606e;
+  --bronze: #846139;
+  --rule: #d7dfe1;
+  --serif: Georgia, 'Liberation Serif', serif;
+}
+
+html, body { color: var(--ink); line-height: 1.4; }
+.header { border-bottom: 1px solid var(--rule); padding-bottom: 12pt; margin-bottom: 15pt; }
+.header::before { content: ''; display: block; width: 30pt; border-top: 2px solid var(--bronze); margin-bottom: 9pt; }
+.header h1 { font: 400 34pt/1.05 var(--serif); color: var(--ink); letter-spacing: -0.65pt; overflow-wrap: anywhere; }
+.header .title-line { color: var(--bronze); font-size: 10.25pt; font-weight: 700; margin: 5pt 0; }
+.header .contact, .header .contact a { color: var(--muted); overflow-wrap: anywhere; }
+
+.section-title {
+  color: var(--ink);
+  font: 700 13pt/1.2 var(--serif);
+  letter-spacing: 0;
+  text-transform: none;
+  border-color: var(--rule);
+  padding-bottom: 4pt;
+  margin-bottom: 7pt;
+}
+.summary-text { color: var(--ink); font: 10.5pt/1.42 var(--serif); }
+.entry { margin-bottom: 9pt; }
+.entry-company, .entry-name, .edu-school, .skill-label { color: var(--ink); }
+.entry-title, .entry-date, .entry-location, .edu-location { color: var(--muted); }
+ul.bullets li { line-height: 1.36; }
+ul.bullets li::marker { color: var(--bronze); }
+{% endblock %}

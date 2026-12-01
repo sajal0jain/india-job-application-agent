@@ -18,7 +18,7 @@ def _template_names():
 def _render(name, header):
     from jinja2 import Environment, FileSystemLoader
     from markupsafe import Markup
-    env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR / name)))
+    env = Environment(loader=FileSystemLoader([str(TEMPLATES_DIR / name), str(TEMPLATES_DIR)]))
     # the real renderer's only custom filter (routes_resumes._render_html)
     env.filters["bold"] = lambda text: Markup(re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text or ""))
     return env.get_template("template.html.j2").render(

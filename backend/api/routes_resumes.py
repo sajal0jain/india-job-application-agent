@@ -369,7 +369,7 @@ def _render_html(json_data: dict, template_name: str, page_format: str) -> str:
     template_dir = resolve_template_dir(template_name, TEMPLATES_DIR)
 
     import re as _re
-    env = Environment(loader=FileSystemLoader(str(template_dir)))
+    env = Environment(loader=FileSystemLoader([str(template_dir), str(TEMPLATES_DIR)]))
     from markupsafe import Markup
     env.filters['bold'] = lambda text: Markup(_re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', _re.sub(r'[<>&]', lambda m: {'<':'&lt;','>':'&gt;','&':'&amp;'}[m.group()], text or '')))
     template = env.get_template("template.html.j2")

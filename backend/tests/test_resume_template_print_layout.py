@@ -20,6 +20,9 @@ def _template_names():
 @pytest.mark.parametrize("name", _template_names())
 def test_resume_template_repeats_preview_margins_on_every_page(name):
     source = (TEMPLATES_DIR / name / "template.html.j2").read_text()
+    parent = re.search(r'{% extends "([^"]+)" %}', source)
+    if parent:
+        source = (TEMPLATES_DIR / parent.group(1)).read_text() + source
     page_rule = source.split("@page {", 1)[1].split("}\n\nhtml", 1)[0]
     wrapper_rule = source.split(".page {", 1)[1].split("}\n\n", 1)[0]
     page_margin = re.search(r"margin:\s*([^;]+);", page_rule)

@@ -1,0 +1,25 @@
+{% extends "modern/template.html.j2" %}
+{% block design %}
+html, body { color: #263047; }
+.header { text-align: center; border-bottom: 2px solid #334a73; padding-bottom: 10pt; }
+.header h1 { color: #18253e; font-size: 29pt; line-height: 1.12; overflow-wrap: anywhere; }
+.header .title-line { color: #334a73; font-size: 10pt; font-weight: 700; }
+.header .contact { overflow-wrap: anywhere; }
+.section-title { color: #334a73; border-color: #c6cedc; }
+.impact { border-left: 2px solid #334a73; padding-left: 9pt; }
+.impact .section-title { border-bottom: 0; padding-bottom: 0; }
+.impact li { margin-bottom: 4pt; line-height: 1.36; break-inside: avoid; }
+.impact li::marker { color: #334a73; }
+{% endblock %}
+{% block after_summary %}
+{% if impact_lines %}
+<section class="section impact">
+  <div class="section-title">Selected Achievements</div>
+  <ul class="bullets">
+    {% for line in impact_lines %}
+    <li>{{ line | bold }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

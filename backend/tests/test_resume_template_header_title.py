@@ -15,7 +15,7 @@ def _template_names():
                   if (p / "template.html.j2").exists())
 
 
-def _render(name, header):
+def _render(name, header, **context):
     from jinja2 import Environment, FileSystemLoader
     from markupsafe import Markup
     env = Environment(loader=FileSystemLoader([str(TEMPLATES_DIR / name), str(TEMPLATES_DIR)]))
@@ -24,7 +24,7 @@ def _render(name, header):
     return env.get_template("template.html.j2").render(
         header=header, summary="A summary.", experience=[], skills={},
         education=[], projects=[], publications=[],
-        page_format="letter", fonts_base="", fonts={},
+        page_format="letter", fonts_base="", fonts={}, **context,
     )
 
 
@@ -45,3 +45,12 @@ def test_template_prints_nothing_when_the_title_is_empty(name):
     assert without == blank                      # "" behaves exactly like absent
     assert len(without) < len(with_title)        # the slot really is conditional
     assert "title-line" not in without or "title-line" in without.split("<body")[0]
+
+
+def test_leadership_impact_prints_only_entered_achievements_before_experience():
+    header = {"name": "Dana Okonkwo", "contact_items": []}
+    empty = _render("leadership_impact", header)
+    html = _render("leadership_impact", header, impact_lines=["Outcome A", "Outcome B"])
+    assert "Selected Achievements" not in empty
+    assert html.index("A summary.") < html.index("Outcome A") < html.index("Outcome B")
+    assert html.index("Outcome B") < html.index("<!-- Experience -->")

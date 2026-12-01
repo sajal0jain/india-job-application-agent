@@ -391,6 +391,7 @@ def _render_html(json_data: dict, template_name: str, page_format: str) -> str:
         content["experience"], content.get("group_experience") is True,
         content.get("show_employer_logos") is not False
     )
+    content["impact_lines"] = _impact_lines(content.get("leadership_highlights"))
     html = template.render(
         **content,
         page_format=page_format,
@@ -398,6 +399,11 @@ def _render_html(json_data: dict, template_name: str, page_format: str) -> str:
         fonts=fonts,
     )
     return html
+
+
+def _impact_lines(value):
+    """Keep the candidate's editable achievements in their entered order."""
+    return [line.strip() for line in value.splitlines() if line.strip()] if isinstance(value, str) else []
 
 
 def _as_text(value) -> str:
@@ -1684,7 +1690,7 @@ def _docx_href(url) -> Optional[str]:
     return "https://" + url
 
 
-def _build_docx(json_data: dict, fmt: str, footer_text: str = "") -> bytes:
+def _build_docx(json_data: dict, fmt: str, footer_text: str = "", *, include_impact=False) -> bytes:
     """An editable, template-neutral Word résumé from the résumé's JSON sections, in the
     PDF templates' order: header, summary, experience, skills, education, projects,
     publications."""
@@ -1785,6 +1791,11 @@ def _build_docx(json_data: dict, fmt: str, footer_text: str = "") -> bytes:
 
     if data.get("summary"):
         runs(doc.add_paragraph(), data["summary"])
+    highlights = _impact_lines(data.get("leadership_highlights")) if include_impact else []
+    if highlights:
+        doc.add_heading("Selected Achievements", level=2)
+        for line in highlights:
+            runs(doc.add_paragraph(style="List Bullet"), line)
     if items("experience"):
         doc.add_heading("Experience", level=2)
         for job in _display_experience(
@@ -1845,12 +1856,15 @@ def _build_docx(json_data: dict, fmt: str, footer_text: str = "") -> bytes:
 @router.get("/{resume_id}/docx")
 def export_docx(resume_id: str, template: Optional[str] = None, format: Optional[str] = None, db: Session = Depends(get_db)):
     """Export the résumé as an editable Word document. One layout for every template, so
-    `template` is accepted only for parity with /pdf; `format` overrides the paper size."""
+    `template` can include Leadership Impact achievements; `format` overrides paper size."""
     resume = get_owned_or_404(db, Resume, resume_id)
     fmt = format or resume.page_format or "letter"
     data = _rewrite_urls_with_tracers(resume.json_data or {}, str(resume.id), db)
     try:
-        content = _build_docx(data, fmt, _resume_footer_text(db, resume))
+        content = _build_docx(
+            data, fmt, _resume_footer_text(db, resume),
+            include_impact=(template or resume.template) == "leadership_impact",
+        )
     except ImportError as error:
         # 3.0 code in a pre-3.0 image (git pull without pulling or rebuilding it)
         logger.error("DOCX export unavailable, python-docx cannot be imported: %s", error)

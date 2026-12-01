@@ -156,10 +156,10 @@ export function SectionShell({ name, count, open, onToggle, meta, children }) {
 
 // Renders the right section editor for a SECTION_ORDER name. Tailoring props are
 // optional — Persona passes none, so nothing renders as changed.
-export function SectionEditor({ name, data, setField, mutate, baseData, emptyNote, pageHint = true, groupOption = false, onError, onRemoved }) {
+export function SectionEditor({ name, data, setField, mutate, baseData, emptyNote, pageHint = true, groupOption = false, impactOption = false, onError, onRemoved }) {
   switch (name) {
     case 'Header': return <HeaderEditor data={data} setField={setField} mutate={mutate} onRemoved={onRemoved} />
-    case 'Summary': return <SummaryEditor pageHint={pageHint} data={data} setField={setField} baseSummary={baseData?.summary} />
+    case 'Summary': return <SummaryEditor pageHint={pageHint} data={data} setField={setField} baseSummary={baseData?.summary} impactOption={impactOption} />
     case 'Experience': return <ExperienceEditor emptyNote={emptyNote} data={data} setField={setField} mutate={mutate} baseExp={baseData?.experience} groupOption={groupOption} onRemoved={onRemoved} />
     case 'Skills': return <SkillsEditor emptyNote={emptyNote} data={data} mutate={mutate} baseSkills={baseData?.skills} onError={onError} onRemoved={onRemoved} />
     case 'Education': return <EducationEditor emptyNote={emptyNote} data={data} setField={setField} mutate={mutate} onRemoved={onRemoved} />
@@ -451,7 +451,7 @@ export function ExperienceEditor({ emptyNote, data, setField, mutate, baseExp, g
   )
 }
 // Summary as a marked row (tailoring ✦/— + revert + highlight) with a char-count meta
-export function SummaryEditor({ data, setField, baseSummary, pageHint = true }) {
+export function SummaryEditor({ data, setField, baseSummary, pageHint = true, impactOption = false }) {
   const txt = data.summary || ''
   const changed = baseSummary != null && baseSummary !== txt
   return (
@@ -463,6 +463,12 @@ export function SummaryEditor({ data, setField, baseSummary, pageHint = true }) 
         {changed && <span onClick={() => setField('summary', baseSummary)} title="Decline this tailoring change — restores the base text" style={{ flex: '0 0 auto', fontSize: 11, color: 'var(--warn)', cursor: 'pointer', fontWeight: 500, lineHeight: '19px' }}>↩</span>}
       </div>
       <Helper size="xs">{txt.length} characters</Helper>
+      {impactOption && <>
+        <Label>Selected achievements</Label>
+        <Textarea ariaLabel="Selected achievements" value={data.leadership_highlights || ''}
+          placeholder="One verified achievement per line" rows={3} maxLength={800}
+          onChange={(value) => setField('leadership_highlights', value)} />
+      </>}
     </div>
   )
 }

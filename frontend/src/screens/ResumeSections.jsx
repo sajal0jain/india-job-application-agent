@@ -156,9 +156,9 @@ export function SectionShell({ name, count, open, onToggle, meta, children }) {
 
 // Renders the right section editor for a SECTION_ORDER name. Tailoring props are
 // optional — Persona passes none, so nothing renders as changed.
-export function SectionEditor({ name, data, setField, mutate, baseData, emptyNote, pageHint = true, groupOption = false, impactOption = false, onError, onRemoved }) {
+export function SectionEditor({ name, data, setField, mutate, baseData, emptyNote, pageHint = true, groupOption = false, impactOption = false, photoOption = false, onError, onRemoved }) {
   switch (name) {
-    case 'Header': return <HeaderEditor data={data} setField={setField} mutate={mutate} onRemoved={onRemoved} />
+    case 'Header': return <HeaderEditor data={data} setField={setField} mutate={mutate} onRemoved={onRemoved} photoOption={photoOption} />
     case 'Summary': return <SummaryEditor pageHint={pageHint} data={data} setField={setField} baseSummary={baseData?.summary} impactOption={impactOption} />
     case 'Experience': return <ExperienceEditor emptyNote={emptyNote} data={data} setField={setField} mutate={mutate} baseExp={baseData?.experience} groupOption={groupOption} onRemoved={onRemoved} />
     case 'Skills': return <SkillsEditor emptyNote={emptyNote} data={data} mutate={mutate} baseSkills={baseData?.skills} onError={onError} onRemoved={onRemoved} />
@@ -183,7 +183,7 @@ export function SettingsEditor({ data, setField }) {
   )
 }
 
-export function HeaderEditor({ data, setField, mutate, onRemoved }) {
+export function HeaderEditor({ data, setField, mutate, onRemoved, photoOption = false }) {
   const items = data.header?.contact_items || []
   const undoRemove = useUndoRemove(mutate, onRemoved)
   const move = (i, dir) => mutate((d) => { const a = d.header.contact_items; const j = i + dir; if (j < 0 || j >= a.length) return;[a[i], a[j]] = [a[j], a[i]] })
@@ -200,6 +200,7 @@ export function HeaderEditor({ data, setField, mutate, onRemoved }) {
         <Label>Title</Label>
         <Input value={data.header?.title || ''} onChange={(v) => setField('header.title', v)} placeholder="Headline, e.g. Senior Product Manager" ariaLabel="Title" />
       </div>
+      {photoOption && <ResumeImage value={data._portrait} onChange={(value) => setField('_portrait', value)} portrait />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <Label>Contact items</Label>
@@ -271,8 +272,9 @@ export function baseExperienceFor(base, role, index) {
   return undefined
 }
 
-function EmployerLogo({ value, onChange }) {
+function ResumeImage({ value, onChange, portrait = false }) {
   const [error, setError] = useState('')
+  const label = portrait ? "Profile photo" : "Employer logo"
   const live = useRef(onChange)
   live.current = onChange
 
@@ -287,11 +289,18 @@ function EmployerLogo({ value, onChange }) {
       const image = await createImageBitmap(file)
       try {
         const canvas = document.createElement('canvas')
-        const scale = Math.min(1, 240 / image.width, 120 / image.height)
-        canvas.width = Math.max(1, Math.round(image.width * scale))
-        canvas.height = Math.max(1, Math.round(image.height * scale))
         const context = canvas.getContext('2d')
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        if (portrait) {
+          const side = Math.min(image.width, image.height)
+          canvas.width = canvas.height = Math.min(200, side)
+          context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2,
+            side, side, 0, 0, canvas.width, canvas.height)
+        } else {
+          const scale = Math.min(1, 240 / image.width, 120 / image.height)
+          canvas.width = Math.max(1, Math.round(image.width * scale))
+          canvas.height = Math.max(1, Math.round(image.height * scale))
+          context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        }
         let logo = canvas.toDataURL('image/png')
         if (logo.length > 43700) {
           context.globalCompositeOperation = 'destination-over'
@@ -300,7 +309,7 @@ function EmployerLogo({ value, onChange }) {
           logo = canvas.toDataURL('image/jpeg', 0.8)
         }
         if (logo.length > 43700) {
-          setError('Could not compress this logo. Try a smaller image.')
+          setError('Could not compress this image. Try a smaller one.')
           return
         }
         live.current(logo)
@@ -315,7 +324,7 @@ function EmployerLogo({ value, onChange }) {
   return (
     <div>
       <label>
-        Employer logo <input type="file" accept="image/png,image/jpeg"
+        {label} <input type="file" accept="image/png,image/jpeg"
           onChange={(event) => {
             const file = event.target.files[0]
             event.target.value = ''
@@ -325,9 +334,9 @@ function EmployerLogo({ value, onChange }) {
       {value && (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(value) && (
-            <img src={value} alt="Uploaded employer logo" style={{ maxWidth: 56, maxHeight: 28, objectFit: 'contain' }} />
+            <img src={value} alt={`Uploaded ${label.toLowerCase()}`} style={{ maxWidth: 56, maxHeight: portrait ? 56 : 28, objectFit: 'contain' }} />
           )}
-          <Button size="xs" onClick={() => onChange('')}>Remove logo</Button>
+          <Button size="xs" onClick={() => onChange('')}>{portrait ? 'Remove photo' : 'Remove logo'}</Button>
         </span>
       )}
       {error && <p role="status">{error}</p>}
@@ -405,7 +414,7 @@ export function ExperienceEditor({ emptyNote, data, setField, mutate, baseExp, g
                   <Field label="Date" value={e.date} onChange={(v) => setField(`experience.${i}.date`, v)} placeholder="Jan 2022 – Present" />
                 </div>
                 <Field label="Description" value={e.description} onChange={(v) => setField(`experience.${i}.description`, v)} placeholder="Optional role description" />
-                {groupOption && <EmployerLogo value={e._company_logo}
+                {groupOption && <ResumeImage value={e._company_logo}
                   onChange={(value) => setField(`experience.${i}._company_logo`, value)} />}
                 {(e.bullets || []).map((b, bi) => {
                   const m = bulletMark(i, bi, b)

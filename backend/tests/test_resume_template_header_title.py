@@ -54,3 +54,11 @@ def test_leadership_impact_prints_only_entered_achievements_before_experience():
     assert "Selected Achievements" not in empty
     assert html.index("A summary.") < html.index("Outcome A") < html.index("Outcome B")
     assert html.index("Outcome B") < html.index("<!-- Experience -->")
+
+
+@pytest.mark.parametrize("name", _template_names())
+def test_profile_photo_is_optional_and_only_prints_in_supported_templates(name):
+    header = {"name": "Dana Okonkwo", "contact_items": []}
+    assert '<img class="portrait"' not in _render(name, header)
+    html = _render(name, header, portrait="data:image/png;base64,test")
+    assert ('<img class="portrait"' in html) == (name in {"leadership_editorial", "strategy_brief"})

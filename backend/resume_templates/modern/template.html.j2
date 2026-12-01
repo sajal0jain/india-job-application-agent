@@ -240,6 +240,7 @@ ul.bullets li {
   {% if header %}
   <div class="header">
 
+    {% block portrait %}{% endblock %}
     <h1>{{ header.name }}</h1>
 
     {% if header.title %}

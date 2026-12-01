@@ -297,7 +297,7 @@ _EMPTY_RESUME = {"header": {"name": "", "contact_items": []}, "summary": "", "ex
                  "skills": {}, "education": [], "projects": [], "publications": []}
 
 
-def _read_employer_logo(value):
+def _read_resume_image(value):
     """Accept a small, verified PNG or JPEG data URI from the résumé editor."""
     import base64
     import binascii
@@ -330,7 +330,7 @@ def _display_experience(experience, group_employers, show_logos=True):
 
     def logo(role):
         value = role.get("_company_logo") if show_logos else None
-        return value if _read_employer_logo(value) else ""
+        return value if _read_resume_image(value) else ""
 
     def employer(entry):
         if not isinstance(entry, dict):
@@ -391,6 +391,11 @@ def _render_html(json_data: dict, template_name: str, page_format: str) -> str:
         content["experience"], content.get("group_experience") is True,
         content.get("show_employer_logos") is not False
     )
+    photo = (json_data or {}).get("_portrait")
+    if template_name in {"leadership_editorial", "strategy_brief"} and _read_resume_image(photo):
+        content["portrait"] = photo
+    else:
+        content.pop("portrait", None)
     content["impact_lines"] = _impact_lines(content.get("leadership_highlights"))
     html = template.render(
         **content,
@@ -1809,7 +1814,7 @@ def _build_docx(json_data: dict, fmt: str, footer_text: str = "", *, include_imp
             company = job.get("company") if not job.get("grouped_role") else None
             role_heading = row(f"{job.get('title') or ''}{' at ' + str(company) if company else ''}",
                                job.get("date") or job.get("dates") or "")
-            image = _read_employer_logo(job["employer_logo"])
+            image = _read_resume_image(job["employer_logo"])
             if image:
                 dimensions = DocxImage.from_blob(image)
                 scale = min(28 / dimensions.px_width, 12 / dimensions.px_height)

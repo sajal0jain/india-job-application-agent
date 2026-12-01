@@ -1,4 +1,5 @@
 """`header.title` prints in every résumé template, and only when set; an empty value renders nothing so no layout shifts."""
+import json
 import re
 from pathlib import Path
 
@@ -61,4 +62,5 @@ def test_profile_photo_is_optional_and_only_prints_in_supported_templates(name):
     header = {"name": "Dana Okonkwo", "contact_items": []}
     assert '<img class="portrait"' not in _render(name, header)
     html = _render(name, header, portrait="data:image/png;base64,test")
-    assert ('<img class="portrait"' in html) == (name in {"leadership_editorial", "strategy_brief"})
+    supports_photo = json.loads((TEMPLATES_DIR / name / "meta.json").read_text()).get("supports_photo", False)
+    assert ('<img class="portrait"' in html) == supports_photo

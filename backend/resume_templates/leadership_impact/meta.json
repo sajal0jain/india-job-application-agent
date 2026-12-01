@@ -1,4 +1,5 @@
 {
   "name": "Leadership Impact",
-  "description": "An executive summary and optional selected achievements above a single-column career history."
+  "description": "An executive summary and optional selected achievements above a single-column career history.",
+  "supports_photo": true
 }

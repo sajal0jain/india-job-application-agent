@@ -40,6 +40,17 @@ html, body {
   margin-bottom: 14pt;
 }
 
+.header:has(.portrait) { display: flow-root; }
+
+.portrait {
+  float: right;
+  width: 56pt;
+  height: 56pt;
+  object-fit: cover;
+  margin: 0 0 4pt 12pt;
+  border-radius: 3pt;
+}
+
 .header h1 {
   font-size: 23pt;
   font-weight: 700;
@@ -240,7 +251,7 @@ ul.bullets li {
   {% if header %}
   <div class="header">
 
-    {% block portrait %}{% endblock %}
+    {% if portrait %}<img class="portrait" src="{{ portrait | e }}" alt="Profile photo">{% endif %}
     <h1>{{ header.name }}</h1>
 
     {% if header.title %}

@@ -511,7 +511,8 @@ export default function ResumeEditor() {
 
   const counts = sectionCounts(data)
   const sectionNames = resumeSectionNames(doc)
-  const tplLabel = templates.find((t) => t.id === template)?.name || template || 'Template'
+  const selectedTemplate = templates.find((t) => t.id === template)
+  const tplLabel = selectedTemplate?.name || template || 'Template'
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -636,7 +637,7 @@ export default function ResumeEditor() {
           {sectionNames.map((name) => (
             <SectionShell key={name} name={name} count={counts[name]} open={open.has(name)} onToggle={() => toggle(name)}
               meta={changedSections.has(name) ? <span title="Contains unreviewed tailoring changes" style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--warn)' }}>● changed by tailoring</span> : null}>
-              <SectionEditor name={name} data={data} setField={setField} mutate={mutate} baseData={baseData} groupOption impactOption={template === 'leadership_impact'} photoOption={['leadership_editorial', 'strategy_brief'].includes(template)} onError={(msg) => pushToast({ kind: 'error', msg })}
+              <SectionEditor name={name} data={data} setField={setField} mutate={mutate} baseData={baseData} groupOption impactOption={template === 'leadership_impact'} photoOption={selectedTemplate?.supports_photo === true} onError={(msg) => pushToast({ kind: 'error', msg })}
                 onRemoved={(msg, undo) => pushToast({ kind: 'undo', msg, action: 'Undo', onAction: undo })} />
             </SectionShell>
           ))}

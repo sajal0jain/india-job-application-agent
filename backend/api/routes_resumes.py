@@ -392,10 +392,7 @@ def _render_html(json_data: dict, template_name: str, page_format: str) -> str:
         content.get("show_employer_logos") is not False
     )
     photo = (json_data or {}).get("_portrait")
-    if template_name in {"leadership_editorial", "strategy_brief"} and _read_resume_image(photo):
-        content["portrait"] = photo
-    else:
-        content.pop("portrait", None)
+    content["portrait"] = photo if _read_resume_image(photo) else ""
     content["impact_lines"] = _impact_lines(content.get("leadership_highlights"))
     html = template.render(
         **content,

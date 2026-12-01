@@ -30,16 +30,4 @@ html, body { color: var(--ink); line-height: 1.4; }
 .entry-title, .entry-date, .entry-location, .edu-location { color: var(--muted); }
 ul.bullets li { line-height: 1.36; }
 ul.bullets li::marker { color: var(--bronze); }
-.header:has(.portrait) { display: flow-root; }
-.portrait {
-  float: right;
-  width: 56pt;
-  height: 56pt;
-  object-fit: cover;
-  margin: 0 0 4pt 12pt;
-  border-radius: 3pt;
-}
-{% endblock %}
-{% block portrait %}
-{% if portrait %}<img class="portrait" src="{{ portrait | e }}" alt="Profile photo">{% endif %}
 {% endblock %}

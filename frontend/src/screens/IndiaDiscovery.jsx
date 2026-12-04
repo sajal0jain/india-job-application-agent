@@ -191,12 +191,12 @@ export function JobSearch() {
           </>
         )}
       </div>
-      {jobsError && <p>Could not load recent discoveries. <Link href="/feed">Open Jobs feed</Link></p>}
+      {jobsError && <p>Could not load recent discoveries. <Link href={linkedinOnly ? "/feed?source=linkedin-alerts" : "/feed"}>{linkedinOnly ? "Open LinkedIn alert jobs in Jobs" : "Open Jobs feed"}</Link></p>}
       {!running && status?.last && jobs?.length === 0 && <p>No open jobs from the discovery sources yet.</p>}
       {!!jobs?.length && (
         <div style={{ marginTop: 14 }}>
           <Heading strong>{linkedinOnly ? 'Recent LinkedIn alert jobs' : 'Recent discoveries'}</Heading>
-          <p><Link href="/feed">Open Jobs feed</Link></p>
+          <p><Link href={linkedinOnly ? "/feed?source=linkedin-alerts" : "/feed"}>{linkedinOnly ? "Open LinkedIn alert jobs in Jobs" : "Open Jobs feed"}</Link></p>
           <Input ariaLabel="Filter recent discoveries" value={filter} onChange={setFilter} placeholder="Filter by role, company or location" />
           {visible.length === 0 && <p>No recent jobs match this filter.</p>}
           <ul>{visible.map((job) => (

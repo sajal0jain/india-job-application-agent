@@ -115,6 +115,13 @@ const everyText = (min) => {
   if (!h) return part(r, 'minute')
   return r ? `${part(h, 'hour')} ${part(r, 'minute')}` : part(h, 'hour')
 }
+const LOCATION_PRESETS = [
+  ['@delhi-ncr', 'Delhi NCR (includes Gurgaon / Gurugram and Noida)'],
+  ['@remote-india', 'Remote · India listed'],
+  ['@remote-worldwide', 'Remote · Worldwide listed'],
+  ['@location-review', 'Location missing or needs review'],
+]
+
 const DEFAULTS = { status: ['new'], company: [], source: [], h1b_verdict: [], location: [], arrangement: [], link_kind: [], open_state: [], min_score: '', min_salary: '', max_salary: '' }
 
 // small dropdown shell (trigger pill + panel + backdrop). Flips to right-align
@@ -179,7 +186,14 @@ export default function V2JobFeed() {
     let f = DEFAULTS
     try { const s = JSON.parse(localStorage.getItem(FILTERS_KEY)); if (s) f = { ...DEFAULTS, ...s } } catch {}
     // ?company=<name> scopes the feed to one company (from Companies → View in feed)
-    try { const c = new URLSearchParams(window.location.search).get('company'); if (c) f = { ...f, company: [c] } } catch {}
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const company = params.get('company')
+      if (company) f = { ...f, company: [company] }
+      if (params.get('source') === 'linkedin-alerts') {
+        f = { ...DEFAULTS, status: ['new', 'saved'], source: ['india_linkedin_alert', 'india_linkedin_alert_review'] }
+      }
+    } catch {}
     return f
   })
   const [sortBy, setSortBy] = useState(() => { try { return localStorage.getItem(SORT_KEY) || 'score' } catch { return 'score' } })
@@ -1117,6 +1131,10 @@ export default function V2JobFeed() {
           <Helper size="xs" style={{ padding: '6px 8px 2px' }}>A posting offered two ways is counted under both</Helper>
         </Drop>
         <Drop label={`Location${filters.location.length ? ` · ${filters.location.length}` : ''}`} active={filters.location.length > 0} onClear={() => setF({ location: [] })} open={menu === 'location'} onToggle={() => setMenu(menu === 'location' ? null : 'location')} width={262}>
+          {LOCATION_PRESETS.filter(([key, label]) =>
+            filters.location.includes(key) || label.toLowerCase().includes(locationQuery.trim().toLowerCase())
+          ).map(([key, label]) => <Check key={key} on={filters.location.includes(key)}
+            label={label} onClick={() => togF('location', key)} />)}
           <Input autoFocus value={locationQuery} onChange={setLocationQuery} ariaLabel="Search places"
             placeholder={`Type to search ${locationList.length} places…`} style={{ margin: '0 6px 6px', width: 'calc(100% - 12px)', paddingLeft: 12 }} />
           {(() => {

@@ -344,3 +344,20 @@ def test_a_logged_application_without_a_location_stays_unplaced(test_db, api_cli
     job = test_db.query(Job).filter(Job.url == "https://example.com/logged/2").one()
     assert job.loc_country is None
     assert list(job.locations) == []
+
+
+def test_india_presets_filter_posting_text_without_guessing_remote_eligibility(test_db):
+    cases = [
+        ("Gurgaon, Haryana", False), ("New Delhi", False), ("Remote, India only", True),
+        ("Worldwide", True), ("Remote, worldwide except India", True),
+        ("Remote", True), (None, None), ("US remote", True), ("Mumbai, India", False),
+    ]
+    for i, (location, remote) in enumerate(cases):
+        job = _make(test_db, i, [])
+        job.location, job.arr_remote = location, remote
+    test_db.commit()
+    assert _count(test_db, "@delhi-ncr") == 2
+    assert _count(test_db, "@remote-india") == 1
+    assert _count(test_db, "@remote-worldwide") == 1
+    assert _count(test_db, "@location-review") == 2
+    assert _count(test_db, "@delhi-ncr,@remote-india") == 3

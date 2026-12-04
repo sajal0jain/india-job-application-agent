@@ -76,6 +76,10 @@ class Approval(Input):
     confirmed: Literal[True]
 
 
+class PostingLocation(Input):
+    location: Text
+
+
 class Fill(Input):
     page_url: str = Field(max_length=2048)
 
@@ -224,10 +228,24 @@ def read_job(job_id: UUID, db: Session = Depends(get_db)):
                    .filter(Job.id != job.id, Job.content_hash == job.content_hash).limit(5).all())
     return {"job_id": str(job.id), "title": job.title, "company": job.company,
             "url": job.url if job.url and job.url.startswith("https://") else None,
-            "description": (job.description or "")[:16000], "target": application_target(job.url or ""),
+            "description": (job.description or "")[:16000], "location": job.location or "", "target": application_target(job.url or ""),
             "draft": describe(get_draft(db, job_id), job, row.facts if row else []),
             "tracked": str(existing.id) if existing else None,
             "similar_applications": len(similar)}
+
+
+@router.put("/jobs/{job_id}/location")
+def update_posting_location(job_id: UUID, payload: PostingLocation, db: Session = Depends(get_db)):
+    job = get_job(db, job_id, lock=True)
+    if job.location != payload.location:
+        job.location = payload.location
+        apply_arrangement_to_job(job)
+        apply_location_to_job(job)
+        draft = get_draft(db, job_id, lock=True)
+        if draft:
+            draft.approval = None
+        db.commit()
+    return read_job(job_id, db)
 
 
 async def extract_requirements(payload, text, db):

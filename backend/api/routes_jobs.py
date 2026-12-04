@@ -262,6 +262,33 @@ def _expand_company_filter(db, company):
     return ",".join(sorted(expanded))
 
 
+def _location_preset(key):
+    """Common India search areas, using posting evidence rather than job source."""
+    from sqlalchemy import and_, exists, or_
+    from backend.models.db import JobLocation
+
+    location = func.lower(func.trim(func.coalesce(Job.location, "")))
+    ncr = location.regexp_match(r"(^|[^a-z])(gurugram|gurgaon|delhi|ncr|noida|ghaziabad|faridabad)([^a-z]|$)")
+    remote = or_(Job.arr_remote.is_(True), and_(
+        Job.arr_remote.is_(None), location.regexp_match(r"(^|[^a-z])(remote|work from home|work from anywhere)([^a-z]|$)")
+    ))
+    india = location.regexp_match(r"(^|[^a-z])india([^a-z]|$)")
+    excludes_india = location.regexp_match(r"(except|excluding|outside|not based in|no)[ -]+india([^a-z]|$)")
+    worldwide = location.regexp_match(r"(^|[^a-z])(worldwide|global|globally|anywhere in the world|work from anywhere)([^a-z]|$)")
+    restricted = location.regexp_match(r"(^|[^a-z])(only|except|excluding|restricted to|limited to|must be based|must reside|outside india|not based in)([^a-z]|$)")
+    ncr_city = exists().where(
+        JobLocation.job_id == Job.id, JobLocation.country == "IN",
+        JobLocation.city.in_(("gurgaon", "gurugram", "delhi", "new delhi", "noida",
+                             "greater noida", "ghaziabad", "faridabad")),
+    )
+    return {
+        "@delhi-ncr": or_(ncr, ncr_city),
+        "@remote-india": and_(remote, or_(india, ncr), ~excludes_india),
+        "@remote-worldwide": and_(remote, worldwide, ~restricted),
+        "@location-review": location.in_(("", "unknown", "not specified", "remote", "work from home")),
+    }.get(key)
+
+
 def _location_clause(raw):
     """OR of the picked places, each an AND of the parts the key names.
 
@@ -279,8 +306,15 @@ def _location_clause(raw):
 
     from backend.models.db import JobLocation
 
+    from sqlalchemy import exists
+
     clauses = []
     for key in [k.strip() for k in (raw or "").split(",") if k.strip()]:
+        if key.startswith("@"):
+            preset = _location_preset(key)
+            if preset is not None:
+                clauses.append(preset)
+            continue
         country, region, city = split_key(key)
         parts = [JobLocation.job_id == Job.id]
         if country:
@@ -291,13 +325,12 @@ def _location_clause(raw):
         if city:
             parts.append(JobLocation.city == city)
         if len(parts) > 1:
-            clauses.append(and_(*parts))
+            clauses.append(exists().where(and_(*parts)))
     if not clauses:
         return None
     # EXISTS, not a join: a posting open in twenty-two cities must answer all
     # twenty-two filters without being returned twenty-two times.
-    from sqlalchemy import exists
-    return or_(*[exists().where(clause) for clause in clauses])
+    return or_(*clauses)
 
 
 ARRANGEMENTS = ("remote", "hybrid", "onsite", "unknown")
@@ -664,7 +697,7 @@ def job_facets(
     with_region = {(c, city) for c, r, city in candidates if r and city}
     candidates = {(c, r, city) for c, r, city in candidates
                   if r or not city or (c, city) not in with_region}
-    candidates.update(split_key(k) for k in _picked(location))
+    candidates.update(split_key(k) for k in _picked(location) if not k.startswith("@"))
 
     def _covers(key, row):
         kc, kr, kcity = key

@@ -202,6 +202,7 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
   const route = `${PATH}/jobs/${jobId}`
   const [job, setJob] = useState(null)
   const [draft, setDraft] = useState(null)
+  const [location, setLocation] = useState('')
   const [description, setDescription] = useState('')
   const [provider, setProvider] = useState('local')
   const [model, setModel] = useState('')
@@ -231,6 +232,7 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
     api.get(route).then(({ data }) => {
       if (!active) return
       setJob(data)
+      setLocation(data.location || '')
       setDescription(data.draft?.description || data.description)
       loadDraft(data.draft)
     }).catch((reason) => { if (active) setError(errorText(reason)) })
@@ -268,6 +270,18 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
     <Card>
       <Heading strong>{job.title} · {job.company}</Heading>
       {job.url && <Link href={job.url} target="_blank" rel="noopener noreferrer">Open employer posting</Link>}
+      <p>
+        <Input ariaLabel="Location shown on the posting" placeholder="e.g. Gurugram, India or Remote, India"
+          value={location} onChange={setLocation} maxLength={360} disabled={!!busy} />
+        <Button disabled={!!busy || !location.trim() || location.trim() === (job.location || '')}
+          onClick={() => run('location', async () => {
+            const { data } = await api.put(`${route}/location`, { location: location.trim() })
+            setJob(data)
+            setLocation(data.location)
+            loadDraft(data.draft)
+            await refreshQueue()
+          })}>Save posting location</Button>
+      </p>
       <HiringDetails route={route} />
       {job.tracked && <p>This requisition is already in Applications.</p>}
       {!!job.similar_applications && <p>Review {job.similar_applications} tracked applications with the same employer and title.</p>}

@@ -405,3 +405,18 @@ async def test_approved_attachment_is_bound_to_lever_form_and_draft(candidate, t
 def test_alert_preview_recognizes_additional_portals(url, source):
     candidates = routes.alert_preview(routes.AlertText(text=f"Director of AI {url}"))["jobs"]
     assert candidates == [{"url": url, "title": "Director of AI", "portal": source}]
+
+
+@pytest.mark.asyncio
+async def test_saving_verified_posting_location_invalidates_existing_draft(candidate, test_db, monkeypatch):
+    job_id, _, _ = candidate
+    draft = await routes.match_job(job_id, routes.MatchInput(), test_db)
+
+    async def render(*args):
+        return b"sample PDF"
+
+    monkeypatch.setattr(routes, "render_resume", render)
+    await routes.approve(job_id, routes.Approval(revision=draft["revision"], confirmed=True), test_db)
+    result = routes.update_posting_location(job_id, routes.PostingLocation(location="Remote, India"), test_db)
+    assert result["location"] == "Remote, India"
+    assert result["draft"]["stale"] and not result["draft"]["approved"]

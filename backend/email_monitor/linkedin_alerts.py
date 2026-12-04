@@ -17,7 +17,7 @@ from backend.scraper.alert_intake import extract_alert, portal
 
 SENDER = "jobalerts-noreply@linkedin.com"
 QUERY = f"newer_than:14d from:{SENDER}"
-MAX_MESSAGES = 50
+MAX_MESSAGES = 100
 MAX_MESSAGE_BYTES = 750_000
 POSTING_PATH = re.compile(r"/(?:comm/)?jobs/view/(?:[^/]+-)?([0-9]+)/?")
 
@@ -176,7 +176,7 @@ async def scan_gmail_alerts(label, *, linkedin_only=False):
         page = response.json()
         if page.get("nextPageToken"):
             report["note"] = f"Scanned the latest {MAX_MESSAGES} messages in scope."
-        for row in page.get("messages", []):
+        for row in page.get("messages", [])[:MAX_MESSAGES]:
             message_id = quote(row["id"], safe="")
             response = await client.get(f"{base}/{message_id}", params={"format": "raw"})
             if response.status_code == 404:

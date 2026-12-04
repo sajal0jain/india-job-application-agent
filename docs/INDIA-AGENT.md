@@ -258,7 +258,7 @@ delays public listings by 24 hours.
 
 Connect the mailbox under **Settings → Email classification → Gmail**. On
 **Searches**, click **Load Gmail labels**, pick a label such as `linked_jobs`
-or `naukri_jobs`, and click **Scan Gmail label**. This reads up to 50 messages
+or `naukri_jobs`, and click **Scan Gmail label**. This reads up to 100 messages
 from the last 14 days under the selected label and shows the jobs matched in
 that scan, including entries already in Jobs.
 
@@ -300,7 +300,7 @@ The existing LinkedIn schedule can still use its configured label.
    label setting scans recent alerts from the LinkedIn sender across Gmail.
    Scheduled sweeps also respect the label while Docker is running.
 
-The owner’s sweep checks up to 50 recent emails (14 days) from LinkedIn's job
+The owner’s sweep checks up to 100 recent emails (14 days) from LinkedIn's job
 alert sender. It extracts titled direct posting links, filters for leadership
 roles, and deduplicates repeats by LinkedIn posting ID. When a job card
 includes a location, the import copies it and can fill an empty location on a previously imported LinkedIn alert job. The scan reports

@@ -203,7 +203,7 @@ def import_candidates(postings, source, *, manual=False, matched_jobs=None):
 async def scan_linkedin_alerts():
     entry = {"source": "LinkedIn job alerts"}
     try:
-        rows, scan = await asyncio.wait_for(linkedin_alerts(), timeout=90)
+        rows, scan = await asyncio.wait_for(linkedin_alerts(), timeout=180)
         entry.update(scan, received=len(rows), with_location=sum(bool(row.get("location")) for row in rows),
                      **import_candidates(rows, "india_linkedin_alert"))
     except Exception as error:
@@ -216,7 +216,7 @@ async def scan_linkedin_alerts():
 async def scan_job_label(label):
     entry = {"source": "Gmail job alerts", "label": label}
     try:
-        rows, scan = await asyncio.wait_for(scan_gmail_alerts(label), timeout=90)
+        rows, scan = await asyncio.wait_for(scan_gmail_alerts(label), timeout=180)
         matches = {}
         entry.update(scan, received=len(rows), with_location=sum(bool(row.get("location")) for row in rows))
         for linkedin, source in ((True, "india_linkedin_alert"), (False, "india_gmail_alert")):

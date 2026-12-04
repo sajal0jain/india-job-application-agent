@@ -184,3 +184,30 @@ async def test_selected_label_imports_titled_alerts_from_multiple_portals(test_d
     assert {job.source for job in test_db.query(Job)} == {"india_gmail_alert_review"}
     report, = await discovery.sweep(label="Career/Naukri")
     assert report["added"] == 0 and report["duplicate"] == 2 and len(report["jobs"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_gmail_scan_reads_up_to_100_messages(monkeypatch):
+    def respond(request):
+        path = request.url.path
+        if path.endswith("/labels"):
+            return httpx.Response(200, json={"labels": [
+                {"name": "linked_jobs", "id": "Label_1", "type": "user"},
+            ]})
+        if path.endswith("/messages"):
+            assert request.url.params["maxResults"] == "100"
+            assert request.url.params["labelIds"] == "Label_1"
+            return httpx.Response(200, json={
+                "messages": [{"id": str(index)} for index in range(100)],
+                "nextPageToken": "older-messages",
+            })
+        assert 0 <= int(path.rsplit("/", 1)[-1]) < 100
+        return httpx.Response(200, json={})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(gmail.httpx, "AsyncClient",
+                        lambda **kw: client(transport=httpx.MockTransport(respond), **kw))
+    monkeypatch.setattr(gmail, "_get_access_token", AsyncMock(return_value="sample-token"))
+    _, report = await gmail.scan_gmail_alerts("linked_jobs")
+    assert report["emails"] == 100
+    assert report["note"] == "Scanned the latest 100 messages in scope."

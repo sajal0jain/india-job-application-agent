@@ -462,3 +462,21 @@ async def test_linkedin_homepage_cannot_replace_a_score_and_saved_description_un
     routes.save_posting_text(job_id, routes.PostingText(description=description), test_db)
     assert not cv_scorer.scoring_requires_posting_text(job)
     assert cv_scorer._job_text_from_row(job) == description
+
+
+def test_queue_saves_existing_job_without_creating_draft_or_application(candidate, test_db):
+    job_id, _, _ = candidate
+    job = test_db.get(Job, job_id)
+    job.status = "new"
+    test_db.commit()
+
+    assert routes.add_to_queue(job_id, test_db) == {"job_id": str(job_id)}
+    assert routes.add_to_queue(job_id, test_db) == {"job_id": str(job_id)}
+    assert job.saved and job.status == "saved"
+    assert routes.get_draft(test_db, job_id) is None
+    assert test_db.query(Application).count() == 0
+
+    job.status = "applied"
+    test_db.commit()
+    routes.add_to_queue(job_id, test_db)
+    assert job.status == "applied"

@@ -210,6 +210,17 @@ def queue(db: Session = Depends(get_db)):
             for draft, job in records]
 
 
+@router.put("/queue/{job_id}")
+def add_to_queue(job_id: UUID, db: Session = Depends(get_db)):
+    """Save an existing posting for review without triggering model calls."""
+    job = get_job(db, job_id, lock=True)
+    job.saved = True
+    if job.status == "new":
+        job.status = "saved"
+    db.commit()
+    return {"job_id": str(job_id)}
+
+
 def duplicate_applications(db, job):
     identities = [Job.id == job.id]
     if job.posting_key:

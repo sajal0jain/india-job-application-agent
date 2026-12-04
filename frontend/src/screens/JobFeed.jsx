@@ -313,6 +313,21 @@ export default function V2JobFeed() {
   const pendingRef = useRef({})   // {jobId:{title,company}} → completion toast
   const seenActiveRef = useRef(new Map())   // jobId → Set(op types) confirmed in-flight (avoids first-tick false completion)
   const navigate = useNavigate()
+  const [queueingId, setQueueingId] = useState(null)
+
+  async function addToApplicationQueue(job) {
+    if (queueingId) return
+    setQueueingId(job.id)
+    try {
+      await api.put(`/india-workflow/queue/${job.id}`)
+      navigate(`/application-queue/${job.id}`)
+    } catch (error) {
+      pushToast({ kind: 'error', msg: `Could not add "${job.title}" to the Application queue${detailSuffix(error)}` })
+    } finally {
+      setQueueingId(null)
+    }
+  }
+
   const [searchParams, setSearchParams] = useSearchParams()
   // ?search=<id> scopes the feed to one saved search (from Searches → View results in feed)
   const [searchId, setSearchId] = useState(() => { try { return new URLSearchParams(window.location.search).get('search') || '' } catch { return '' } })
@@ -1528,14 +1543,11 @@ export default function V2JobFeed() {
                     {closedTag(d) && <span title={closedTag(d).title} onClick={() => setRecheck((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--dot-bad)', cursor: 'pointer' }}><Dot tone="bad" />{closedTag(d).text}</span>}
                     {linkTag(d) && <Tag title={linkTag(d).title}>{linkTag(d).text}</Tag>}
                     {openLink(d) && <Button variant="secondary" size="sm" href={openLink(d)} target="_blank" title={openLink(d)} onClick={() => opened(d)} style={{ height: headOpen ? 36 : 30 }}>Open ↗</Button>}
-                    {/* Routed through Button (not hand-drawn) so it reads --btn-shadow/--btn-weight/--btn-primary-bg/-ink
-                        and the hover/pressed rules; the style override only restores height/padding/line-height, which track the collapsing header. */}
-                    {/* while a tailor runs the button says so and does nothing: `disabled`
-                        would repaint it --line on --muted, which reads as "unavailable"
-                        rather than "working", so it dims in place at .55 instead. */}
-                    <Button variant="ai" size="sm" title={dAct.tailoring ? tailorMarkTitle(dAct) : undefined}
-                      onClick={dAct.tailoring ? () => {} : () => d.tailored_resume_id ? openTailored(d) : setPicker({ mode: 'tailor', jobs: [d] })}
-                      style={{ height: headOpen ? 36 : 30, padding: '0 19px', lineHeight: 'inherit', opacity: dAct.tailoring ? 0.55 : 1, cursor: dAct.tailoring ? 'default' : undefined }}>{dAct.tailoring ? '✦ Tailoring…' : d.tailored_resume_id ? '✦ Open tailored ↗' : 'Tailor résumé'}</Button>
+                    <Button size="sm" disabled={!!queueingId}
+                      style={{ height: headOpen ? 36 : 30 }}
+                      onClick={() => addToApplicationQueue(d)}>
+                      {queueingId === d.id ? 'Opening queue…' : d.saved ? 'Open in Application queue' : 'Add to Application queue'}
+                    </Button>
                     <div style={{ position: 'relative', flex: '0 0 auto' }}>
                       {/* Round 9: IconButton's bordered 36, with a width/height
                           override so the square still tracks the collapsing header
@@ -1549,6 +1561,8 @@ export default function V2JobFeed() {
                           <div onClick={() => setHeadMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
                           <Menu ariaLabel="Job actions" style={{ position: 'absolute', top: '100%', right: 0, zIndex: 45, marginTop: 5, width: 236 }}>
                             {[
+                              ...(!dAct.tailoring ? [[d.tailored_resume_id ? 'Open tailored résumé' : 'Tailor résumé', 't',
+                                () => d.tailored_resume_id ? openTailored(d) : setPicker({ mode: 'tailor', jobs: [d] })]] : []),
                               // hidden while a tailor is already running: it would queue a second
                               // run against the copy this one is about to write
                               ...(d.tailored_resume_id && !dAct.tailoring ? [['✦ Re-tailor résumé', 't', () => setPicker({ mode: 'tailor', jobs: [d] }), true]] : []),

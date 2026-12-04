@@ -143,8 +143,8 @@ export default function ApplicationQueue() {
         </ul>
       </Card>
       <Card>
-        <Heading strong>Saved jobs</Heading>
-        {jobs.length === 0 && <p>Save a posting in Jobs or in India leadership discovery.</p>}
+        <Heading strong>Saved jobs ready for review</Heading>
+        {jobs.length === 0 && <p>Use Add to Application queue on a posting in Jobs.</p>}
         <ul>
           {jobs.map((job) => <li key={job.id}><RouterLink to={`/application-queue/${job.id}`}>{job.title}</RouterLink> · {job.company}</li>)}
         </ul>

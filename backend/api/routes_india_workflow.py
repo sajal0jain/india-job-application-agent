@@ -25,7 +25,7 @@ from backend.scraper.alert_intake import employer_link, extract_alert, portal
 from backend.scraper.india_sweep import import_candidates
 from backend.scraper._shared.dedup import make_content_hash, make_external_id
 from backend.scraper._shared.postings import posting_key
-from backend.scraper.posting_preview import preview_posting
+from backend.scraper.posting_preview import parse_copied_posting, preview_posting
 from backend.analyzer.location import apply_location_to_job
 from backend.analyzer.work_arrangement import apply_arrangement_to_job
 from backend.email_monitor.requisition import email_ids, matching_applications
@@ -74,6 +74,17 @@ class Edit(Input):
 class Approval(Input):
     revision: str = Field(min_length=64, max_length=64)
     confirmed: Literal[True]
+
+
+class CopiedPosting(Input):
+    text: str = Field(min_length=51, max_length=24000)
+
+
+class PostingDetails(Input):
+    title: Text
+    company: str = Field(default="", max_length=240)
+    location: str = Field(default="", max_length=500)
+    description: str = Field(max_length=16000)
 
 
 class PostingText(Input):
@@ -243,22 +254,27 @@ def read_job(job_id: UUID, db: Session = Depends(get_db)):
                    .filter(Job.id != job.id, Job.content_hash == job.content_hash).limit(5).all())
     return {"job_id": str(job.id), "title": job.title, "company": job.company,
             "url": job.url if job.url and job.url.startswith("https://") else None,
+            "employer_url": job.apply_url if job.apply_url and job.apply_url.startswith("https://") else None,
             "description": (job.description or "")[:16000], "location": job.location or "", "target": application_target(job.url or ""),
             "draft": describe(get_draft(db, job_id), job, row.facts if row else []),
             "tracked": str(existing.id) if existing else None,
             "similar_applications": len(similar)}
 
 
+def replace_job_location(job, location):
+    job.location = location
+    job.loc_country = job.loc_region = job.loc_city = None
+    job.locations.clear()
+    job.arr_remote = job.arr_hybrid = job.arr_onsite = job.remote = None
+    apply_arrangement_to_job(job)
+    apply_location_to_job(job)
+
+
 @router.put("/jobs/{job_id}/location")
 def update_posting_location(job_id: UUID, payload: PostingLocation, db: Session = Depends(get_db)):
     job = get_job(db, job_id, lock=True)
     if job.location != payload.location:
-        job.location = payload.location
-        job.loc_country = job.loc_region = job.loc_city = None
-        job.locations.clear()
-        job.arr_remote = job.arr_hybrid = job.arr_onsite = job.remote = None
-        apply_arrangement_to_job(job)
-        apply_location_to_job(job)
+        replace_job_location(job, payload.location)
         draft = get_draft(db, job_id, lock=True)
         if draft:
             draft.approval = None
@@ -279,6 +295,36 @@ def save_posting_text(job_id: UUID, payload: PostingText, db: Session = Depends(
         if draft:
             draft.approval = None
         db.commit()
+    return read_job(job_id, db)
+
+
+@router.post("/posting/parse-text")
+def preview_copied_posting(payload: CopiedPosting):
+    from backend.scraper._shared.bot_wall import is_linkedin_placeholder
+
+    if is_linkedin_placeholder(payload.text):
+        raise HTTPException(422, "Copy the individual job posting and its About the job section.")
+    return parse_copied_posting(payload.text)
+
+
+@router.put("/jobs/{job_id}/posting-details")
+def save_posting_details(job_id: UUID, payload: PostingDetails, db: Session = Depends(get_db)):
+    from backend.scraper._shared.bot_wall import is_linkedin_placeholder
+
+    job = get_job(db, job_id, lock=True)
+    if payload.description and payload.description != (job.description or ""):
+        if len(payload.description) < 51 or is_linkedin_placeholder(payload.description):
+            raise HTTPException(422, "Paste the responsibilities and requirements from the job posting.")
+    previous = job_revision(job)
+    job.title, job.company, job.description = payload.title, payload.company, payload.description
+    job.content_hash = make_content_hash(payload.company, payload.title)
+    if (job.location or "") != payload.location:
+        replace_job_location(job, payload.location or None)
+    if job_revision(job) != previous:
+        draft = get_draft(db, job_id, lock=True)
+        if draft:
+            draft.approval = None
+    db.commit()
     return read_job(job_id, db)
 
 

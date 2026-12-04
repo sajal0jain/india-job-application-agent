@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import api from '../api'
 import ApplicationQueue from '../screens/ApplicationQueue'
 
-vi.mock('../api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('../api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
 it('requires a separate review and submitted confirmation', async () => {
@@ -78,4 +78,27 @@ it('imports Word facts for review and keeps existing contact facts', async () =>
   expect(screen.getByLabelText('Claim 1').value).toBe(existing.text)
   expect(screen.queryByLabelText('Claim 3')).toBeNull()
   expect(screen.getByRole('button', { name: 'Save verified facts' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+it('previews copied posting details and saves them to the same job on confirmation', async () => {
+  const prefix = '/india-workflow'
+  const route = `${prefix}/jobs/existing-job`
+  const details = { title: 'Head of AI', company: 'Sample', location: 'Gurugram, India',
+    description: 'Lead AI delivery across forecasting, validation, and stakeholder reporting.' }
+  const initial = { title: 'Head of AI', description: '', url: 'https://www.linkedin.com/jobs/view/123' }
+  api.get.mockImplementation(async (path) => ({ data: ({
+    [`${prefix}/profile`]: { facts: [] }, [`${prefix}/queue`]: [], '/jobs': { jobs: [] }, [route]: initial,
+  })[path] }))
+  api.post.mockResolvedValue({ data: details })
+  api.put.mockResolvedValue({ data: { ...initial, ...details } })
+  render(<MemoryRouter initialEntries={['/application-queue/existing-job']}>
+    <Routes><Route path="/application-queue/:jobId" element={<ApplicationQueue />} /></Routes>
+  </MemoryRouter>)
+  fireEvent.click(await screen.findByText('Import missing posting details'))
+  fireEvent.change(screen.getByLabelText('Copied job posting'), { target: { value: details.description } })
+  fireEvent.click(screen.getByRole('button', { name: 'Extract from copied text' }))
+  await waitFor(() => expect(screen.getByLabelText('Posting employer').value).toBe(details.company))
+  expect(api.put).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save posting details' }))
+  expect(api.put).toHaveBeenCalledExactlyOnceWith(`${route}/posting-details`, details)
 })

@@ -202,6 +202,11 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
   const route = `${PATH}/jobs/${jobId}`
   const [job, setJob] = useState(null)
   const [draft, setDraft] = useState(null)
+  const [title, setTitle] = useState('')
+  const [company, setCompany] = useState('')
+  const [copiedPosting, setCopiedPosting] = useState('')
+  const [importNote, setImportNote] = useState('')
+  const [employerLink, setEmployerLink] = useState('')
   const [location, setLocation] = useState('')
   const [description, setDescription] = useState('')
   const [provider, setProvider] = useState('local')
@@ -232,6 +237,9 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
     api.get(route).then(({ data }) => {
       if (!active) return
       setJob(data)
+      setTitle(data.title || '')
+      setCompany(data.company || '')
+      setEmployerLink(data.employer_url || '')
       setLocation(data.location || '')
       setDescription(data.draft?.description || data.description)
       loadDraft(data.draft)
@@ -253,6 +261,14 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
     await refreshQueue()
   }
 
+  function prefill(details) {
+    if (details.title) setTitle(details.title)
+    if (details.company) setCompany(details.company)
+    if (details.location) setLocation(details.location)
+    if (details.description) setDescription(details.description)
+    setConfirmed(false)
+  }
+
   async function download() {
     const { data } = await api.get(`${route}/resume.pdf`, { responseType: 'blob' })
     const url = URL.createObjectURL(data)
@@ -270,31 +286,53 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
     <Card>
       <Heading strong>{job.title} · {job.company}</Heading>
       {job.url && <Link href={job.url} target="_blank" rel="noopener noreferrer">Open employer posting</Link>}
-      <p>
+      <details>
+        <summary>Import missing posting details</summary>
+        <p>Open the posting, copy its header and About the job section, then paste them here. You can also load the employer’s public job link.</p>
+        <Textarea ariaLabel="Copied job posting" value={copiedPosting} onChange={setCopiedPosting} rows={4}
+          maxLength={24000} disabled={!!busy} />
+        <p><Button variant="secondary" disabled={!!busy || copiedPosting.trim().length < 51}
+          onClick={() => run('parse-posting', async () => {
+            const { data } = await api.post(`${PATH}/posting/parse-text`, { text: copiedPosting.trim() })
+            prefill(data)
+            setImportNote('Review the filled fields and save the posting details.')
+          })}>Extract from copied text</Button></p>
+        <Input ariaLabel="Public employer posting URL" placeholder="https://…" value={employerLink}
+          onChange={setEmployerLink} maxLength={2000} disabled={!!busy} />
+        <p><Button variant="secondary" disabled={!!busy || !employerLink.trim()}
+          onClick={() => run('employer-posting', async () => {
+            const { data } = await api.post(`${PATH}/posting/preview`, { url: employerLink.trim() })
+            prefill(data)
+            setImportNote(data.note || 'Review the filled fields and save the posting details.')
+          })}>Load employer details</Button></p>
+        {importNote && <p role="status">{importNote}</p>}
+      </details>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <Input ariaLabel="Posting title" placeholder="Job title" value={title} onChange={setTitle} maxLength={360} disabled={!!busy} />
+        <Input ariaLabel="Posting employer" placeholder="Employer" value={company} onChange={setCompany} maxLength={240} disabled={!!busy} />
         <Input ariaLabel="Location shown on the posting" placeholder="e.g. Gurugram, India or Remote, India"
-          value={location} onChange={setLocation} maxLength={360} disabled={!!busy} />
-        <Button disabled={!!busy || !location.trim() || location.trim() === (job.location || '')}
-          onClick={() => run('location', async () => {
-            const { data } = await api.put(`${route}/location`, { location: location.trim() })
-            setJob(data)
-            setLocation(data.location)
-            loadDraft(data.draft)
-            await refreshQueue()
-          })}>Save posting location</Button>
-      </p>
+          value={location} onChange={setLocation} maxLength={500} disabled={!!busy} />
+      </div>
       <HiringDetails route={route} />
       {job.tracked && <p>This requisition is already in Applications.</p>}
       {!!job.similar_applications && <p>Review {job.similar_applications} tracked applications with the same employer and title.</p>}
       <p><label htmlFor="india-posting">Posting text</label></p>
       <Textarea id="india-posting" value={description} onChange={(text) => { setDescription(text); setConfirmed(false) }} maxLength={16000} rows={5} disabled={!!busy} />
-      <p><Button variant="secondary" disabled={!!busy || description.trim().length < 51 || description.trim() === job.description}
-        onClick={() => run('save-posting-text', async () => {
-          const { data } = await api.put(`${route}/posting-text`, { description: description.trim() })
+      <p><Button variant="secondary" disabled={!!busy || !title.trim() ||
+          (description.trim() === job.description && title.trim() === job.title &&
+            company.trim() === (job.company || '') && location.trim() === (job.location || ''))}
+        onClick={() => run('save-posting-details', async () => {
+          const { data } = await api.put(`${route}/posting-details`, {
+            title: title.trim(), company: company.trim(), location: location.trim(), description: description.trim(),
+          })
           setJob(data)
+          setTitle(data.title)
+          setCompany(data.company || '')
+          setLocation(data.location)
           setDescription(data.description)
           loadDraft(data.draft)
           await refreshQueue()
-        })}>Save posting text</Button></p>
+        })}>Save posting details</Button></p>
       <p><label>Matching provider <select value={provider} disabled={!!busy} onChange={(event) => {
         setProvider(event.target.value); setConsent(false); setModel(event.target.value === 'gemini' ? 'gemini-3.5-flash-lite' : '')
       }}>

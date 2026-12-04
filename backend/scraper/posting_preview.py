@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from urllib.parse import urlsplit
 
 import httpx
@@ -10,7 +11,7 @@ from bs4 import BeautifulSoup
 from backend.scraper._shared.bot_wall import is_bot_wall
 from backend.scraper._shared.html_text import html_to_text
 from backend.scraper._shared.url_safety import UnsafeURLError, safe_get
-from backend.scraper.alert_intake import portal, reported_location_from_text
+from backend.scraper.alert_intake import _reported_location, portal, reported_location_from_text
 
 
 def _text(value, limit):
@@ -67,6 +68,39 @@ def _details(node):
         "location": location,
         "description": text,
     }
+
+
+def parse_copied_posting(text):
+    """Extract visible posting fields from text the applicant copied into the app."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    start = next((index for index, line in enumerate(lines)
+                  if line.casefold() in {"about the job", "job description"}), None)
+    if start is None:
+        return {"description": text.strip()[:16000], "location": reported_location_from_text(text)}
+    header = lines[:start]
+    body = lines[start + 1:]
+    end = next((index for index, line in enumerate(body)
+                if line.casefold() in {"show more", "show less", "set alert for similar jobs",
+                                       "about the company", "see more jobs"}), len(body))
+    fields = {"description": "\n".join(body[:end])[:16000],
+              "location": reported_location_from_text("\n".join(header))}
+    for field, pattern in (("title", r"(?:job )?title"), ("company", r"company|employer")):
+        values = {
+            match[1].strip() for line in header
+            if (match := re.fullmatch(rf"(?:{pattern})\s*:\s*(.+)", line, re.I))
+        }
+        if len(values) == 1:
+            fields[field] = next(iter(values))[:360 if field == "title" else 240]
+    if not fields["location"]:
+        places = set()
+        for line in header:
+            parts = re.split(r"\s+[·•]\s+", line, maxsplit=1)
+            if len(parts) == 2 and re.match(r"(?:reposted\s+)?(?:\d+\s+\w+\s+ago|promoted|\d+\s+applicants)", parts[1], re.I):
+                if place := _reported_location(parts[0]):
+                    places.add(place)
+        if len(places) == 1:
+            fields["location"] = places.pop()
+    return fields
 
 
 async def preview_posting(url):

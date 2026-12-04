@@ -480,3 +480,26 @@ def test_queue_saves_existing_job_without_creating_draft_or_application(candidat
     test_db.commit()
     routes.add_to_queue(job_id, test_db)
     assert job.status == "applied"
+
+
+def test_copied_linkedin_posting_prefills_and_updates_existing_job(candidate, test_db):
+    job_id, _, _ = candidate
+    copied = """Job title: Head of Analytics
+Employer: Sample Employer
+Gurugram, Haryana, India · 3 days ago · 18 applicants
+About the job
+Lead analytics delivery, build forecasting models, and partner with the risk team on strategy.
+Show more
+About the company
+Unrelated employer profile
+"""
+    preview = routes.preview_copied_posting(routes.CopiedPosting(text=copied))
+    assert preview["location"] == "Gurugram, Haryana, India"
+    assert preview["title"] == "Head of Analytics"
+    assert preview["company"] == "Sample Employer"
+    assert "Unrelated" not in preview["description"]
+    result = routes.save_posting_details(job_id, routes.PostingDetails(**preview), test_db)
+    assert result["job_id"] == str(job_id)
+    assert result["description"] == preview["description"] and result["company"] == "Sample Employer"
+    assert test_db.query(Job).count() == 1
+    assert test_db.get(Job, job_id).loc_country == "IN"

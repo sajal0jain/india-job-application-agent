@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   ANALYZE, TAILOR, TAILORED_KEY,
   activityText, feedActivity, flightDetail, flightTypes, ghostTabs, tabBusy, tabBusyHint, tailorMarkTitle,
+  expandFeedSources, groupFeedSourceCounts, normalizeFeedSources,
 } from '../screens/feedActivity'
 
 const job = (over = {}) => ({ id: 'j1', company: 'Acme', ...over })
@@ -196,4 +197,16 @@ describe('flightTypes / flightDetail', () => {
     expect(a.tailoring).toBe(true)
     expect(activityText(a)).toBe('Re-tailoring from Base')
   })
+})
+
+it('groups LinkedIn alert variants under a single feed source', () => {
+  const sources = ['india_linkedin_alert', 'india_linkedin_alert_review', 'jobspy_indeed', 'jobspy_linkedin']
+  const counts = { india_linkedin_alert: 13, india_linkedin_alert_review: 46, jobspy_indeed: 198, jobspy_linkedin: 23 }
+  expect(groupFeedSourceCounts(sources, counts)).toEqual([['linkedin', 82], ['jobspy_indeed', 198]])
+  expect(normalizeFeedSources(['india_linkedin_alert_review', 'jobspy_linkedin', 'jobspy_indeed']))
+    .toEqual(['linkedin', 'jobspy_indeed'])
+  expect(expandFeedSources(['linkedin'])).toEqual(expect.arrayContaining([
+    'india_linkedin_alert', 'india_linkedin_alert_review', 'jobspy_linkedin',
+    'apify_linkedin', 'linkedin_extension', 'linkedin_personal',
+  ]))
 })

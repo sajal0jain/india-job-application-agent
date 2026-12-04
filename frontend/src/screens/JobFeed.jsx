@@ -8,6 +8,7 @@ import { LINK_KINDS, closedTag, linkKindParam, linkTag, openLink } from '../link
 import { isShortcut, track } from '../telemetry'
 import { Button, Card, Check as UICheck, CheckGlyph, CopyGlyph, CrossGlyph, Dot, FooterRow, GlyphBadge, HeaderRow, Heading, Helper, IconButton, Input, kb, Label, Link, Menu, MenuItem, Meter, ModalPanel, NavLink, PageTitle, Pill, Row, Rule, ScoreRing, SearchInput, SectionHead, Segmented, Spinner, TableHead, TableRow, Tag, ZOOM_MAX, ZOOM_MIN, ZoomFloater } from '../ui'
 import { ANALYZE, NO_BASES_HINT, SCORE_RESUME, TAILOR, activityText, noScoreSource,feedActivity, flightDetail, flightTypes, ghostTabs, tabBusy, tabBusyHint, tailorMarkTitle } from './feedActivity'
+import { expandFeedSources, groupFeedSourceCounts, normalizeFeedSources } from './feedActivity'
 import { PICK_KEY, clickMods, clickSelection } from './rowSelect'
 import { useApifyBoards, apifySourceLabel } from '../apifyBoards'
 
@@ -100,7 +101,7 @@ const SOURCE_LABELS = {
   india_gmail_alert: 'Gmail job alert', india_gmail_alert_review: 'Gmail job alert · review location',
   india_alert: 'Job alert', india_alert_review: 'Job alert · review location',
   india_remotive: 'Remotive', india_remotive_review: 'Remotive · review location',
-  direct: 'Direct', extension: 'Extension', jobspy_linkedin: 'LinkedIn', jobspy_indeed: 'Indeed',
+  linkedin: 'LinkedIn', direct: 'Direct', extension: 'Extension', jobspy_linkedin: 'LinkedIn', jobspy_indeed: 'Indeed',
   jobspy_zip_recruiter: 'ZipRecruiter', jobspy_google: 'Google', levels_fyi: 'Levels', linkedin_personal: 'LinkedIn Personal',
   linkedin_extension: 'LinkedIn Extension', jobright: 'Jobright', freehire: 'FreeHire', caribbeanjobs: 'CaribbeanJobs', trulyremote: 'TrulyRemoteWork', behance: 'Behance', hollylist: 'Hollylist', wanacreate: 'Wana Create', himalayas: 'Himalayas', eluta: 'Eluta', dribbble: 'Dribbble', artstation: 'ArtStation', workwithindies: 'Work With Indies', playwright_url: 'Company careers', playwright_direct: 'Career page',
 }
@@ -191,11 +192,11 @@ export default function V2JobFeed() {
       const params = new URLSearchParams(window.location.search)
       const company = params.get('company')
       if (company) f = { ...f, company: [company] }
-      if (params.get('source') === 'linkedin-alerts') {
-        f = { ...DEFAULTS, status: ['new', 'saved'], source: ['india_linkedin_alert', 'india_linkedin_alert_review'] }
+      if (['linkedin', 'linkedin-alerts'].includes(params.get('source'))) {
+        f = { ...DEFAULTS, status: ['new', 'saved'], source: ['linkedin'] }
       }
     } catch {}
-    return f
+    return { ...f, source: normalizeFeedSources(f.source) }
   })
   const [sortBy, setSortBy] = useState(() => { try { return localStorage.getItem(SORT_KEY) || 'score' } catch { return 'score' } })
   useEffect(() => { try { localStorage.setItem(FILTERS_KEY, JSON.stringify(filters)) } catch {} }, [filters])
@@ -359,7 +360,7 @@ export default function V2JobFeed() {
     const p = {}
     if (filters.status.length) p.status = filters.status.join(',')   // nothing picked = every status; the first-run default is New (DEFAULTS)
     if (filters.company.length) p.company = filters.company.join(',')
-    if (filters.source.length) p.source = filters.source.join(',')
+    if (filters.source.length) p.source = expandFeedSources(filters.source).join(',')
     if (filters.h1b_verdict.length) p.h1b_verdict = filters.h1b_verdict.join(',')
     if (filters.location.length) p.location = filters.location.join(',')
     if (filters.arrangement.length) p.arrangement = filters.arrangement.join(',')
@@ -427,8 +428,7 @@ export default function V2JobFeed() {
   const { warm: head, style: headStyle } = useWarm('feed', headReady
     ? { total, arrived: stats.arrived_today, unscored: stats.unscored, sources: sourceList, sourceCounts, verdicts: verdictList, verdictCounts }
     : null, headReady, !loadError)
-  const facetSources = (head && head.sources) || []
-  const facetSourceCounts = (head && head.sourceCounts) || {}
+  const facetSources = groupFeedSourceCounts(head?.sources || [], head?.sourceCounts || {})
   const facetVerdicts = (head && head.verdicts) || []
   const facetVerdictCounts = (head && head.verdictCounts) || {}
 
@@ -1151,7 +1151,7 @@ export default function V2JobFeed() {
         <Drop label={`Source${filters.source.length ? ` · ${filters.source.length}` : ''}`} active={filters.source.length > 0} onClear={() => setF({ source: [] })} open={menu === 'source'} onToggle={() => setMenu(menu === 'source' ? null : 'source')}>
           {/* warm-started: the option list is the cached one until the facets settle,
               so an early click on Source is not an empty menu */}
-          {facetSources.length ? facetSources.map((s) => <Check key={s} on={filters.source.includes(s)} label={srcLabel(s, apifyBoards)} count={facetSourceCounts[s]} onClick={() => togF('source', s)} />) : <div style={{ padding: 8, fontSize: 12, color: 'var(--muted)' }}>No sources</div>}
+          {facetSources.length ? facetSources.map(([s, count]) => <Check key={s} on={filters.source.includes(s)} label={srcLabel(s, apifyBoards)} count={count} onClick={() => togF('source', s)} />) : <div style={{ padding: 8, fontSize: 12, color: 'var(--muted)' }}>No sources</div>}
         </Drop>
         <Drop label={`Work${filters.arrangement.length ? ` · ${filters.arrangement.length}` : ''}`} active={filters.arrangement.length > 0} onClear={() => setF({ arrangement: [] })} open={menu === 'arrangement'} onToggle={() => setMenu(menu === 'arrangement' ? null : 'arrangement')} width={214}>
           {['remote', 'hybrid', 'onsite', 'unknown'].map((key) => (

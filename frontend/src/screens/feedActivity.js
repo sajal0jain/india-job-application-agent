@@ -114,3 +114,24 @@ export const flightDetail = (rows) => list(rows)
 export const NO_BASES_HINT = 'Add a base résumé to score jobs'
 export const noScoreSource = ({ basesLoaded, bases, personaLoaded, personaHasContent }) =>
   !!basesLoaded && Array.isArray(bases) && bases.length === 0 && !!personaLoaded && !personaHasContent
+
+const LINKEDIN_SOURCES = [
+  'linkedin', 'jobspy_linkedin', 'linkedin_personal', 'linkedin_extension',
+  'apify_linkedin', 'india_linkedin_alert', 'india_linkedin_alert_review',
+]
+
+export const feedSourceGroup = (source) => LINKEDIN_SOURCES.includes(source) ? 'linkedin' : source
+
+export const normalizeFeedSources = (sources) => [...new Set(list(sources).map(feedSourceGroup))]
+
+export const expandFeedSources = (sources) =>
+  [...new Set(sources.flatMap((source) => source === 'linkedin' ? LINKEDIN_SOURCES : [source]))]
+
+export function groupFeedSourceCounts(sources, counts) {
+  const grouped = new Map()
+  for (const source of sources) {
+    const group = feedSourceGroup(source)
+    grouped.set(group, (grouped.get(group) || 0) + (counts[source] || 0))
+  }
+  return [...grouped]
+}

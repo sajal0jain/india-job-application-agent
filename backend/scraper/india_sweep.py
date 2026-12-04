@@ -14,7 +14,7 @@ from backend.accounts.context import owner_context, run_in_clean_context
 from backend.accounts.settings import get_install_setting
 from backend.analyzer.location import apply_location_to_job
 from backend.analyzer.work_arrangement import apply_arrangement_to_job
-from backend.email_monitor.linkedin_alerts import linkedin_alerts
+from backend.email_monitor.linkedin_alerts import gmail_label, linkedin_alerts
 from backend.models.db import Job, SessionLocal
 from backend.scraper._shared.dedup import make_content_hash, make_external_id
 from backend.scraper._shared.html_text import html_to_text
@@ -174,7 +174,21 @@ def import_candidates(postings, source, *, manual=False):
     return counts
 
 
-async def sweep(*, include_remote=False):
+async def scan_linkedin_alerts():
+    entry = {"source": "LinkedIn job alerts"}
+    try:
+        rows, scan = await asyncio.wait_for(linkedin_alerts(), timeout=90)
+        entry.update(scan, received=len(rows), **import_candidates(rows, "india_linkedin_alert"))
+    except Exception as error:
+        logger.warning("LinkedIn alert scan failed (%s)", type(error).__name__)
+        entry["error"] = "Could not read LinkedIn job alerts from Gmail. Check the connection and try again."
+
+    return entry
+
+
+async def sweep(*, include_remote=False, linkedin_only=False):
+    if linkedin_only:
+        return [await scan_linkedin_alerts()]
     report = []
     # Direct postings are ingested first so the canonical employer link wins where it is available.
     for index, url in enumerate(employer_boards(), start=1):
@@ -197,14 +211,7 @@ async def sweep(*, include_remote=False):
         await asyncio.sleep(1)
 
     if linkedin_alerts_enabled():
-        entry = {"source": "LinkedIn job alerts"}
-        report.append(entry)
-        try:
-            rows, scan = await asyncio.wait_for(linkedin_alerts(), timeout=90)
-            entry.update(scan, received=len(rows), **import_candidates(rows, "india_linkedin_alert"))
-        except Exception as error:
-            logger.warning("LinkedIn alert scan failed (%s)", type(error).__name__)
-            entry["error"] = "Could not read LinkedIn job alerts from Gmail. Check the connection and try again."
+        report.append(await scan_linkedin_alerts())
 
     pages = portal_pages()
     async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
@@ -261,10 +268,11 @@ class IndiaSweep:
         if hours:
             self.scheduler = asyncio.create_task(self.repeat(hours))
 
-    def trigger(self, *, include_remote=False):
-        if (self.run and not self.run.done()) or (not include_remote and not self.configured()):
+    def trigger(self, *, include_remote=False, linkedin_only=False):
+        configured = linkedin_alerts_enabled() if linkedin_only else (include_remote or self.configured())
+        if (self.run and not self.run.done()) or not configured:
             return False
-        self.run = run_in_clean_context(asyncio.create_task, self.execute(include_remote=include_remote))
+        self.run = run_in_clean_context(asyncio.create_task, self.execute(include_remote=include_remote, linkedin_only=linkedin_only))
         return True
 
     async def repeat(self, hours):
@@ -275,10 +283,10 @@ class IndiaSweep:
             else:
                 await asyncio.sleep(60)
 
-    async def execute(self, *, include_remote=False):
+    async def execute(self, *, include_remote=False, linkedin_only=False):
         try:
             with owner_context():
-                sources = await sweep(include_remote=include_remote)
+                sources = await sweep(include_remote=include_remote, linkedin_only=linkedin_only)
             self.last = {"finished_at": datetime.now(timezone.utc).isoformat(), "sources": sources}
         except Exception as error:
             logger.warning("India sweep failed (%s)", type(error).__name__)
@@ -300,7 +308,7 @@ class IndiaSweep:
         if linkedin_alerts_enabled():
             portals.append("LinkedIn job alerts")
         return {"enabled_hours": schedule_hours(), "boards": len(employer_boards()),
-                "portals": portals,
+                "portals": portals, "linkedin_gmail_label": gmail_label() if linkedin_alerts_enabled() else "",
                 "running": bool(self.run and not self.run.done()), "last": self.last}
 
 

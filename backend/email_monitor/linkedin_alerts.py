@@ -1,6 +1,7 @@
 """Read LinkedIn job alerts through the existing read-only Gmail connection."""
 
 import base64
+import os
 import re
 from email import policy
 from email.parser import BytesParser
@@ -45,6 +46,10 @@ def alert_postings(raw):
     return list(postings.values())
 
 
+def gmail_label():
+    return os.getenv("JN_INDIA_LINKEDIN_GMAIL_LABEL", "").strip()
+
+
 async def linkedin_alerts():
     """Return recent alert candidates and scan counts. Never fetch a posting URL."""
     token = await _get_access_token()
@@ -53,8 +58,20 @@ async def linkedin_alerts():
     postings = []
     report = {"emails": 0, "unreadable_emails": 0}
     async with httpx.AsyncClient(timeout=15, headers={"Authorization": f"Bearer {token}"}) as client:
-        base = f"{GMAIL_API_BASE}/users/me/messages"
-        response = await client.get(base, params={"q": QUERY, "maxResults": MAX_MESSAGES})
+        mailbox = f"{GMAIL_API_BASE}/users/me"
+        base = f"{mailbox}/messages"
+        params = {"q": QUERY, "maxResults": MAX_MESSAGES}
+        label = gmail_label()
+        if label:
+            response = await client.get(f"{mailbox}/labels")
+            response.raise_for_status()
+            label_id = next((row["id"] for row in response.json().get("labels", [])
+                             if row.get("type") == "user" and row.get("name") == label and row.get("id")), None)
+            if not label_id:
+                return [], {**report, "label": label, "error": "Gmail label not found. Check its exact name and the connected account."}
+            params["labelIds"] = label_id
+            report["label"] = label
+        response = await client.get(base, params=params)
         response.raise_for_status()
         page = response.json()
         if page.get("nextPageToken"):

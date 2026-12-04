@@ -98,6 +98,7 @@ export function JobSearch() {
   const [jobs, setJobs] = useState(null)
   const [jobsError, setJobsError] = useState(false)
   const [filter, setFilter] = useState('')
+  const [linkedinOnly, setLinkedinOnly] = useState(false)
   const running = Boolean(status?.running || starting)
   const finishedAt = status?.last?.finished_at
 
@@ -122,18 +123,19 @@ export function JobSearch() {
 
   useEffect(() => {
     let active = true
-    api.get('/jobs', { params: { source: DISCOVERY_SOURCES, status: 'new,saved', limit: 30, brief: true,
+    api.get('/jobs', { params: { source: linkedinOnly ? 'india_linkedin_alert,india_linkedin_alert_review' : DISCOVERY_SOURCES, status: 'new,saved', limit: 30, brief: true,
       fields: 'id,title,company,location,source' } })
       .then(({ data }) => { if (active) { setJobs(data.jobs); setJobsError(false) } })
       .catch(() => { if (active) setJobsError(true) })
     return () => { active = false }
-  }, [finishedAt])
+  }, [finishedAt, linkedinOnly])
 
-  async function start() {
+  async function start(onlyLinkedIn = false) {
     setStarting(true)
     setError('')
     try {
-      const { data } = await api.post('/india-discovery/sweep?include_remote=true')
+      const { data } = await api.post(onlyLinkedIn ? '/india-discovery/sweep?linkedin_only=true' : '/india-discovery/sweep?include_remote=true')
+      setLinkedinOnly(onlyLinkedIn)
       setStatus(data)
     } catch (error) {
       setError(error.response?.data?.detail || 'Could not start search.')
@@ -155,7 +157,10 @@ export function JobSearch() {
     <Card>
       <Heading strong>Find leadership jobs</Heading>
       <p>Manager, Director and Head roles in AI, analytics and data science across Gurugram, Delhi NCR and remote locations open to India.</p>
-      <Button disabled={!status || running} onClick={start}>{running ? 'Searching…' : 'Find jobs'}</Button>
+      <Button disabled={!status || running} onClick={() => start()}>{running ? 'Searching…' : 'Find jobs'}</Button>
+      {status?.portals.includes('LinkedIn job alerts') && (
+        <Button variant="secondary" disabled={running} onClick={() => start(true)}>Scan LinkedIn alerts only</Button>
+      )}
       {remoteOnly && <p>Remotive is ready to search. Add employer boards under Search sources to cover more local roles.</p>}
       {(error || statusError) && <p role="alert">{error || statusError}</p>}
       {status && <details>
@@ -163,7 +168,8 @@ export function JobSearch() {
         <p>Remotive runs on demand. {status.boards} employer boards configured
           {status.portals.length ? ` · ${status.portals.join(', ')}` : ''}.
           {' '}{status.enabled_hours ? `Automatic sweeps run every ${status.enabled_hours} hours while Docker is running.` : 'Scheduled sweeps are off.'}</p>
-        {status.portals.includes('LinkedIn job alerts') && <p>LinkedIn jobs come from alerts sent to the Gmail account connected in Settings.</p>}
+        {status.portals.includes('LinkedIn job alerts') && <p>LinkedIn jobs come from alerts sent to the Gmail account connected in Settings.
+          {status.linkedin_gmail_label && <> Gmail label <strong>{status.linkedin_gmail_label}</strong>.</>}</p>}
         <EmployerWatchlist onSave={(boards) => setStatus((previous) => ({ ...previous, boards }))} />
       </details>}
       <div aria-live="polite">
@@ -175,7 +181,7 @@ export function JobSearch() {
               <summary>Last search details</summary>
               <p>{new Date(finishedAt).toLocaleString()}</p>
               <ul>{status.last.sources.map((source, index) => <li key={index}>
-                {source.source} · {source.added || 0} added · {source.duplicate || 0} already seen
+                {source.source}{source.label && ` · Gmail label: ${source.label}`} · {source.added || 0} added · {source.duplicate || 0} already seen
                 {source.emails != null && ` · ${source.emails} alert emails checked · ${source.received} posting links found`}
                 {!!source.unreadable_emails && ` · ${source.unreadable_emails} unreadable emails`}
                 {!!source.capped_queries && ` · ${source.capped_queries} queries reached the page limit`}
@@ -189,7 +195,7 @@ export function JobSearch() {
       {!running && status?.last && jobs?.length === 0 && <p>No open jobs from the discovery sources yet.</p>}
       {!!jobs?.length && (
         <div style={{ marginTop: 14 }}>
-          <Heading strong>Recent discoveries</Heading>
+          <Heading strong>{linkedinOnly ? 'Recent LinkedIn alert jobs' : 'Recent discoveries'}</Heading>
           <p><Link href="/feed">Open Jobs feed</Link></p>
           <Input ariaLabel="Filter recent discoveries" value={filter} onChange={setFilter} placeholder="Filter by role, company or location" />
           {visible.length === 0 && <p>No recent jobs match this filter.</p>}

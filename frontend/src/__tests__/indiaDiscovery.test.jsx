@@ -80,4 +80,10 @@ it('includes Gmail-sourced LinkedIn alerts in recent discoveries and shows scan 
   expect(await screen.findByText(/2 alert emails checked · 3 posting links found/)).toBeTruthy()
   const [, request] = api.get.mock.calls.find(([path]) => path === '/jobs')
   expect(request.params.source.split(',')).toContain('india_linkedin_alert_review')
+  api.post.mockResolvedValue({ data: { boards: 0, portals: ['LinkedIn job alerts'], running: false } })
+  fireEvent.click(screen.getByRole('button', { name: 'Scan LinkedIn alerts only' }))
+  expect(api.post).toHaveBeenCalledWith('/india-discovery/sweep?linkedin_only=true')
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/jobs', expect.objectContaining({
+    params: expect.objectContaining({ source: 'india_linkedin_alert,india_linkedin_alert_review' }),
+  })))
 })

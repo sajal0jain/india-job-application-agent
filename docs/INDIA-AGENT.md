@@ -274,12 +274,17 @@ delays public listings by 24 hours.
 
    ```dotenv
    JN_INDIA_LINKEDIN_ALERTS=1
+   JN_INDIA_LINKEDIN_GMAIL_LABEL="Job Alerts/LinkedIn"
    JN_INDIA_SWEEP_HOURS=6
    ```
 
-4. In **Searches → Find leadership jobs**, click **Find jobs** for a first scan.
-   **Last search details** reports the alert count, imports, and duplicates.
-   Subsequent sweeps run on the configured interval while Docker is running.
+4. Replace `Job Alerts/LinkedIn` with the exact Gmail label name, including
+   any parent labels separated by a slash. Use **Searches → Scan LinkedIn
+   alerts only** to test the label without running other discovery sources.
+   **Last search details** reports the label, email count, imports, and
+   duplicates. A label typo stops the LinkedIn scan. Omitting the optional
+   label setting scans recent alerts from the LinkedIn sender across Gmail.
+   Scheduled sweeps also respect the label while Docker is running.
 
 The owner’s sweep checks up to 50 recent emails (14 days) from LinkedIn's job
 alert sender. It extracts titled direct posting links, filters for leadership

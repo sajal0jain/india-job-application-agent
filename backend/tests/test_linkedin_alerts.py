@@ -75,3 +75,33 @@ async def test_unconnected_gmail_gives_setup_message(monkeypatch):
     postings, report = await gmail.linkedin_alerts()
     assert postings == []
     assert "Connect or reconnect Gmail" in report["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("found", [True, False])
+async def test_linkedin_only_sweep_filters_by_exact_gmail_label(monkeypatch, found):
+    label = "Career/LinkedIn Alerts"
+    monkeypatch.setenv("JN_INDIA_LINKEDIN_GMAIL_LABEL", label)
+    monkeypatch.setattr(gmail, "_get_access_token", AsyncMock(return_value="sample-token"))
+    monkeypatch.setattr(discovery, "employer_boards", lambda: pytest.fail("Employer sweep should not run"))
+    queries = []
+
+    def respond(request):
+        queries.append(request.url.path)
+        if request.url.path.endswith("/labels"):
+            return httpx.Response(200, json={"labels": [
+                {"name": label if found else label.lower(), "id": "Label_15", "type": "user"},
+            ]})
+        assert request.url.path.endswith("/messages")
+        assert request.url.params["labelIds"] == "Label_15"
+        assert request.url.params["q"] == gmail.QUERY
+        return httpx.Response(200, json={})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(gmail.httpx, "AsyncClient",
+                        lambda **kw: client(transport=httpx.MockTransport(respond), **kw))
+    monkeypatch.setattr(discovery, "import_candidates", lambda rows, source: {"added": 0})
+    report, = await discovery.sweep(linkedin_only=True)
+    assert report["label"] == label and report["emails"] == 0
+    assert len(queries) == (2 if found else 1)
+    assert ("error" in report) is not found

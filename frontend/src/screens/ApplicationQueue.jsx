@@ -18,17 +18,18 @@ export default function ApplicationQueue() {
   const [jobs, setJobs] = useState([])
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
+  const [importMessage, setImportMessage] = useState('')
   const [confirmFacts, setConfirmFacts] = useState(false)
   const [profileDirty, setProfileDirty] = useState(false)
   const [ready, setReady] = useState(false)
 
-  async function run(label, operation) {
+  async function run(label, operation, reportError = setMessage) {
     setMessage('')
     setBusy(label)
     try {
       await operation()
     } catch (error) {
-      setMessage(errorText(error))
+      reportError(errorText(error))
     } finally {
       setBusy('')
     }
@@ -62,12 +63,20 @@ export default function ApplicationQueue() {
   }
 
   async function importCv(file) {
-    if (!file) return
+    setImportMessage('')
+    if (!file.name.toLowerCase().endsWith('.docx')) {
+      setImportMessage('Choose a Word CV in .docx format.')
+      return
+    }
     const body = new FormData()
     body.append('file', file)
     const { data } = await api.post(`${PATH}/profile/import-preview`, body, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
+    if (!data.facts.length) {
+      setImportMessage('No facts could be extracted. Check that the CV contains selectable text, or use Add fact to enter claims manually.')
+      return
+    }
     const normalize = (text) => text.trim().toLowerCase().replace(/\s+/g, ' ')
     const key = ({ section, text }) => CONTACT.includes(section) ? section : `${section}:${normalize(text)}`
     const seen = new Set(facts.filter(({ text }) => text.trim()).map(key))
@@ -83,7 +92,9 @@ export default function ApplicationQueue() {
     }
     const added = next.length - facts.length
     if (added) updateFacts(next)
-    setMessage(`${added} CV facts added for review. ${skipped ? `${skipped} rows skipped (duplicates, existing contact fields, or limits). ` : ''}Review the rows before saving.`)
+    setImportMessage(added
+      ? `${added} CV facts added for review. ${skipped ? `${skipped} rows skipped (duplicates, existing contact fields, or limits). ` : ''}Review the rows before saving.`
+      : 'No new facts were added. The extracted facts already exist or the 80-fact limit has been reached.')
   }
 
   return (
@@ -100,10 +111,12 @@ export default function ApplicationQueue() {
             <input type="file" accept=".docx" disabled={!ready || !!busy} onChange={(event) => {
               const file = event.currentTarget.files[0]
               event.currentTarget.value = ''
-              if (file) run('import-cv', () => importCv(file))
+              if (file) run('import-cv', () => importCv(file), setImportMessage)
             }} />
           </label></p>
-          {busy === 'import-cv' && <p role="status">Reading your Word CV…</p>}
+          {(busy === 'import-cv' || importMessage) && <p role="status">
+            {busy === 'import-cv' ? 'Reading your Word CV…' : importMessage}
+          </p>}
           <p>The import runs locally. Review the extracted wording, section, and source before saving.</p>
           <p>Add each claim as it should appear on your resume. For experience, include the employer, role and dates where relevant. Record a source excerpt or reference for every fact. Add contact details separately and use Screening for confirmed answers such as notice period or work authorization.</p>
           {facts.map((fact, index) => (

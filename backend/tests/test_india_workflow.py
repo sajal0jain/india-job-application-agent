@@ -351,7 +351,8 @@ async def test_linkedin_preview_leaves_details_for_manual_entry(test_db, monkeyp
 def test_word_cv_preview_keeps_document_wording_and_does_not_save(test_db):
     from io import BytesIO
     from zipfile import ZipFile
-    from fastapi import UploadFile
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
 
     content = BytesIO()
     with ZipFile(content, "w") as archive:
@@ -362,10 +363,15 @@ def test_word_cv_preview_keeps_document_wording_and_does_not_save(test_db):
           <w:p><w:r><w:t>Led six data scientists.</w:t></w:r></w:p>
           <w:p><w:r><w:t>Led six data scientists.</w:t></w:r></w:p>
         </w:body></w:document>""")
-    content.seek(0)
-    response = Response()
-    preview = routes.preview_cv_facts(UploadFile(content, filename="sample.docx"), response)
-    assert preview["facts"] == [
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api")
+    with TestClient(app) as client:
+        response = client.post("/api/india-workflow/profile/import-preview", files={
+            "file": ("sample.docx", content.getvalue(),
+                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        })
+    assert response.status_code == 200
+    assert response.json()["facts"] == [
         {"section": "Email", "text": "sample@example.invalid", "source": "sample.docx · entry 1"},
         {"section": "Experience", "text": "Led six data scientists.", "source": "sample.docx · entry 3"},
     ]

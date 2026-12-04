@@ -420,3 +420,14 @@ async def test_saving_verified_posting_location_invalidates_existing_draft(candi
     result = routes.update_posting_location(job_id, routes.PostingLocation(location="Remote, India"), test_db)
     assert result["location"] == "Remote, India"
     assert result["draft"]["stale"] and not result["draft"]["approved"]
+
+
+def test_public_posting_location_uses_remote_eligibility_or_labelled_description():
+    from backend.scraper.posting_preview import _details
+
+    assert _details({
+        "jobLocationType": "TELECOMMUTE",
+        "applicantLocationRequirements": [{"@type": "Country", "name": "India"}],
+    })["location"] == "Remote, India"
+    assert _details({"description": "<p>Location: Gurugram, India</p><p>Lead analytics.</p>"})["location"] == "Gurugram, India"
+    assert _details({"description": "Report to a team in Gurugram."})["location"] == ""

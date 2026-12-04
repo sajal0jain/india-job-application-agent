@@ -263,7 +263,9 @@ from the last 14 days under the selected label and shows the jobs matched in
 that scan, including entries already in Jobs.
 
 Use direct job links from LinkedIn, Naukri, iimjobs, Indeed, Hirist, Foundit,
-or Instahyre. The scan filters for the app's leadership search and does not
+or Instahyre. Location is taken from each job's card or an explicitly labelled
+location line when present. Rescanning fills blank locations on earlier alert
+imports without replacing saved locations. The scan filters for the app's leadership search and does not
 visit portal pages. Apply labels to alert emails in Gmail before scanning.
 Use **Other search sources** for on-demand portal and employer discovery.
 The existing LinkedIn schedule can still use its configured label.

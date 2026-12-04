@@ -211,3 +211,30 @@ async def test_gmail_scan_reads_up_to_100_messages(monkeypatch):
     _, report = await gmail.scan_gmail_alerts("linked_jobs")
     assert report["emails"] == 100
     assert report["note"] == "Scanned the latest 100 messages in scope."
+
+
+def test_extract_locations_across_portals_and_keep_unknown_jobs_unassigned():
+    from backend.scraper.alert_intake import extract_alert
+
+    jobs = extract_alert("""
+      <div><a href="https://www.naukri.com/job-listings-director-123">Director of AI</a>
+        <div>Example • Gurugram, Haryana, India (Hybrid)</div></div>
+      <div><a href="https://in.indeed.com/viewjob?jk=abcdef1234567890">Head of Data Science</a>
+        <div>Location: Remote, India</div></div>
+      <div><a href="https://www.hirist.tech/j/director-456">Director of Analytics</a></div>
+    """)
+    assert [(job["portal"], job.get("location")) for job in jobs] == [
+        ("Naukri", "Gurugram, Haryana, India (Hybrid)"), ("Indeed", "Remote, India"), ("Hirist", None),
+    ]
+    plain, = extract_alert("Head of AI https://www.iimjobs.com/j/head-of-ai-123\nLocation: Delhi NCR")
+    assert plain["location"] == "Delhi NCR"
+
+
+def test_gmail_rescan_can_backfill_naukri_location(test_db, monkeypatch):
+    monkeypatch.setattr(discovery, "SessionLocal", lambda: nullcontext(test_db))
+    posting = {"title": "Director of Analytics", "url": "https://www.naukri.com/job-listings-director-000"}
+    discovery.import_candidates([posting], "india_gmail_alert")
+    posting["location"] = "Delhi, India"
+    result = discovery.import_candidates([posting], "india_gmail_alert")
+    assert result["added"] == 0 and result["locations_updated"] == 1
+    assert test_db.query(Job).one().loc_country == "IN"

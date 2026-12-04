@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 from backend.scraper._shared.bot_wall import is_bot_wall
 from backend.scraper._shared.html_text import html_to_text
 from backend.scraper._shared.url_safety import UnsafeURLError, safe_get
-from backend.scraper.alert_intake import portal
+from backend.scraper.alert_intake import portal, reported_location_from_text
 
 
 def _text(value, limit):
@@ -54,11 +54,18 @@ def _details(node):
         elif isinstance(address, str):
             locations.append(_text(address, 150))
     description = node.get("description")
+    text = html_to_text(description[:100_000]).strip()[:16000] if isinstance(description, str) else ""
+    if str(node.get("jobLocationType") or "").upper() == "TELECOMMUTE":
+        areas = node.get("applicantLocationRequirements")
+        areas = areas if isinstance(areas, list) else [areas]
+        allowed = [_text(area.get("name") if isinstance(area, dict) else area, 150) for area in areas]
+        locations = [f"Remote, {place}" for place in allowed if place] or ["Remote"]
+    location = "; ".join(dict.fromkeys(filter(None, locations)))[:500] or reported_location_from_text(text)
     return {
         "title": _text(node.get("title"), 360),
         "company": _text(employer.get("name") if isinstance(employer, dict) else employer, 240),
-        "location": "; ".join(dict.fromkeys(filter(None, locations)))[:500],
-        "description": html_to_text(description[:100_000]).strip()[:16000] if isinstance(description, str) else "",
+        "location": location,
+        "description": text,
     }
 
 

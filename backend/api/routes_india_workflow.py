@@ -239,6 +239,9 @@ def update_posting_location(job_id: UUID, payload: PostingLocation, db: Session 
     job = get_job(db, job_id, lock=True)
     if job.location != payload.location:
         job.location = payload.location
+        job.loc_country = job.loc_region = job.loc_city = None
+        job.locations.clear()
+        job.arr_remote = job.arr_hybrid = job.arr_onsite = job.remote = None
         apply_arrangement_to_job(job)
         apply_location_to_job(job)
         draft = get_draft(db, job_id, lock=True)

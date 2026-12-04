@@ -18,6 +18,7 @@ from backend.email_monitor.linkedin_alerts import gmail_label, linkedin_alerts, 
 from backend.models.db import Job, SessionLocal
 from backend.scraper._shared.dedup import make_content_hash, make_external_id
 from backend.scraper._shared.html_text import html_to_text
+from backend.scraper.alert_intake import reported_location_from_text
 from backend.scraper.ats import workday
 from backend.scraper.sources import remotive
 from backend.scraper.india_discovery import board_source, location_match, role_level
@@ -127,8 +128,9 @@ async def portal_page(client, source, keys, query, area, page):
 
 def import_candidates(postings, source, *, manual=False, matched_jobs=None):
     counts = {"matches": 0, "review": 0, "added": 0, "duplicate": 0}
-    linkedin = source == "india_linkedin_alert"
-    if linkedin:
+    alert_sources = {"india_linkedin_alert", "india_gmail_alert", "india_alert"}
+    enrich_alert = source in alert_sources
+    if enrich_alert:
         counts["locations_updated"] = 0
     def record(job):
         if matched_jobs is not None and len(matched_jobs) < 100:
@@ -142,9 +144,13 @@ def import_candidates(postings, source, *, manual=False, matched_jobs=None):
             title = (posting.get("title") or "").strip()
             if not manual and not role_level(title):
                 continue
+            if not (posting.get("location") or "").strip() and not posting.get("locations"):
+                inferred = reported_location_from_text(posting.get("description"))
+                if inferred:
+                    posting = {**posting, "location": inferred}
             decision, _, location = location_match(posting)
             outside = decision == "outside" and not manual
-            if outside and not (linkedin and location):
+            if outside and not (enrich_alert and location):
                 continue
             url = (posting.get("url") or "").strip()
             try:
@@ -161,13 +167,12 @@ def import_candidates(postings, source, *, manual=False, matched_jobs=None):
             company = (posting.get("company") or "").strip()[:240]
             external_id = make_external_id(company, title, url)
             query = db.query(Job).filter(Job.external_id == external_id)
-            existing = (query.with_for_update() if linkedin and location else query).first()
-            if existing and linkedin and location and not (existing.location or "").strip() and existing.source in {
-                "india_linkedin_alert", "india_linkedin_alert_review",
-            }:
+            existing = (query.with_for_update() if enrich_alert and location else query).first()
+            if (existing and enrich_alert and location and not (existing.location or "").strip()
+                    and (existing.source or "").removesuffix("_review") in alert_sources):
                 existing.location = location[:500]
                 if decision == "match":
-                    existing.source = source
+                    existing.source = existing.source.removesuffix("_review")
                 apply_arrangement_to_job(existing, structured=posting.get("arrangement"))
                 apply_location_to_job(existing)
                 counts["locations_updated"] += 1

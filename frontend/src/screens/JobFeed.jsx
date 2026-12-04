@@ -118,7 +118,7 @@ const everyText = (min) => {
   return r ? `${part(h, 'hour')} ${part(r, 'minute')}` : part(h, 'hour')
 }
 const LOCATION_PRESETS = [
-  ['@delhi-ncr', 'Delhi NCR (includes Gurgaon / Gurugram and Noida)'],
+  ['@delhi-ncr', 'Delhi NCR', 'Gurgaon Gurugram Noida Ghaziabad Faridabad'],
   ['@remote-india', 'Remote · India listed'],
   ['@remote-worldwide', 'Remote · Worldwide listed'],
   ['@location-review', 'Location missing or needs review'],
@@ -1161,12 +1161,14 @@ export default function V2JobFeed() {
           <Helper size="xs" style={{ padding: '6px 8px 2px' }}>A posting offered two ways is counted under both</Helper>
         </Drop>
         <Drop label={`Location${filters.location.length ? ` · ${filters.location.length}` : ''}`} active={filters.location.length > 0} onClear={() => setF({ location: [] })} open={menu === 'location'} onToggle={() => setMenu(menu === 'location' ? null : 'location')} width={262}>
-          {LOCATION_PRESETS.filter(([key, label]) =>
-            filters.location.includes(key) || label.toLowerCase().includes(locationQuery.trim().toLowerCase())
+          <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, background: 'var(--menu-bg)', padding: '0 6px 6px' }}>
+            <Input autoFocus value={locationQuery} onChange={setLocationQuery} ariaLabel="Search places"
+              placeholder="Search locations…" style={{ paddingLeft: 12 }} />
+          </div>
+          {LOCATION_PRESETS.filter(([key, label, aliases = '']) =>
+            filters.location.includes(key) || `${label} ${aliases}`.toLowerCase().includes(locationQuery.trim().toLowerCase())
           ).map(([key, label]) => <Check key={key} on={filters.location.includes(key)}
             label={label} onClick={() => togF('location', key)} />)}
-          <Input autoFocus value={locationQuery} onChange={setLocationQuery} ariaLabel="Search places"
-            placeholder={`Type to search ${locationList.length} places…`} style={{ margin: '0 6px 6px', width: 'calc(100% - 12px)', paddingLeft: 12 }} />
           {(() => {
             const q = locationQuery.trim().toLowerCase()
             // A search keeps the parents of a matching child, so a city never

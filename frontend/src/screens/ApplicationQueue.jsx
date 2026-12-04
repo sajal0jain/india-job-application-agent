@@ -286,7 +286,15 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
       {job.tracked && <p>This requisition is already in Applications.</p>}
       {!!job.similar_applications && <p>Review {job.similar_applications} tracked applications with the same employer and title.</p>}
       <p><label htmlFor="india-posting">Posting text</label></p>
-      <Textarea id="india-posting" value={description} onChange={setDescription} maxLength={16000} rows={5} disabled={!!busy} />
+      <Textarea id="india-posting" value={description} onChange={(text) => { setDescription(text); setConfirmed(false) }} maxLength={16000} rows={5} disabled={!!busy} />
+      <p><Button variant="secondary" disabled={!!busy || description.trim().length < 51 || description.trim() === job.description}
+        onClick={() => run('save-posting-text', async () => {
+          const { data } = await api.put(`${route}/posting-text`, { description: description.trim() })
+          setJob(data)
+          setDescription(data.description)
+          loadDraft(data.draft)
+          await refreshQueue()
+        })}>Save posting text</Button></p>
       <p><label>Matching provider <select value={provider} disabled={!!busy} onChange={(event) => {
         setProvider(event.target.value); setConsent(false); setModel(event.target.value === 'gemini' ? 'gemini-3.5-flash-lite' : '')
       }}>

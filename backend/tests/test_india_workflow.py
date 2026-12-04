@@ -431,3 +431,34 @@ def test_public_posting_location_uses_remote_eligibility_or_labelled_description
     })["location"] == "Remote, India"
     assert _details({"description": "<p>Location: Gurugram, India</p><p>Lead analytics.</p>"})["location"] == "Gurugram, India"
     assert _details({"description": "Report to a team in Gurugram."})["location"] == ""
+
+
+@pytest.mark.asyncio
+async def test_linkedin_homepage_cannot_replace_a_score_and_saved_description_unblocks(candidate, test_db, monkeypatch):
+    from unittest.mock import AsyncMock
+    from backend.analyzer import cv_scorer
+
+    job_id, _, _ = candidate
+    job = test_db.get(Job, job_id)
+    job.url = "https://www.linkedin.com/jobs/view/1234567"
+    placeholder = "LinkedIn. Welcome to your professional community. Sign in to find the right job or internship for you."
+    job.description = job.cached_page_text = placeholder
+    job.cv_scores = {"Base": 59}
+    job.best_cv_score = 59
+    test_db.commit()
+
+    llm = AsyncMock()
+    monkeypatch.setattr(cv_scorer, "score_job_sync", llm)
+    monkeypatch.setattr(cv_scorer, "_cv_texts_for_ids", lambda *_: {"Base": "sample CV"})
+    assert cv_scorer.scoring_requires_posting_text(job)
+    assert await cv_scorer.score_single_job(str(job_id), cv_ids=["example"]) == cv_scorer.LINKEDIN_JOB_TEXT_REQUIRED
+    llm.assert_not_awaited()
+    test_db.refresh(job)
+    assert job.best_cv_score == 59 and job.cv_scores == {"Base": 59}
+
+    with pytest.raises(HTTPException, match="Paste the job responsibilities"):
+        routes.save_posting_text(job_id, routes.PostingText(description=placeholder), test_db)
+    description = "Lead data science teams, build model validation standards, and own analytics delivery for risk."
+    routes.save_posting_text(job_id, routes.PostingText(description=description), test_db)
+    assert not cv_scorer.scoring_requires_posting_text(job)
+    assert cv_scorer._job_text_from_row(job) == description

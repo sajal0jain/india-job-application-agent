@@ -10,6 +10,7 @@ from backend.analyzer.model_json import UNPARSEABLE_MESSAGE, parse_model_json
 from backend.models.db import SessionLocal, Job
 from backend.accounts.settings import get_setting
 from backend.scraper._shared.link_kinds import job_link
+from backend.scraper._shared.bot_wall import is_linkedin_placeholder, is_linkedin_url
 from backend.scraper._shared.levels_jobs import is_levels_job
 
 logger = logging.getLogger("jobnavigator.cv_scorer")
@@ -262,16 +263,25 @@ def resolve_score_resume_names(db, job=None, cv_ids: list | None = None) -> list
     return list(texts)
 
 
+LINKEDIN_JOB_TEXT_REQUIRED = "Paste the LinkedIn job description in Application queue, save the posting text, then retry scoring."
+
+
+def scoring_requires_posting_text(job):
+    return is_linkedin_url(job_link(job)) and not _job_text_from_row(job)
+
+
 def _job_text_from_row(job) -> str | None:
     """Job text already on the row (description, then cached page). No I/O, so
     the caller's session is never held across a network call."""
     description = getattr(job, "description", None)
-    if description and len(description.strip()) > 50:
+    if description and len(description.strip()) > 50 and not is_linkedin_placeholder(description):
         return description.strip()
 
     cached = getattr(job, "cached_page_text", None)
     # a levels.fyi job page caches as a cookie banner: its text is in the page data (_levels_text)
-    if cached and len(cached.strip()) > 50 and not is_levels_job(job_link(job) or ""):
+    url = job_link(job) or ""
+    if (cached and len(cached.strip()) > 50 and not is_linkedin_url(url)
+            and not is_levels_job(url) and not is_linkedin_placeholder(cached)):
         logger.info(f"Job {job.id}: using cached_page_text (no description)")
         return cached.strip()
 
@@ -313,7 +323,7 @@ async def _fetch_job_text(job_id, url: str) -> str | None:
     session open, since `_cache_job_page` does an HTTP fetch and possibly a
     Playwright render. Opens one short session at the end to read the result.
     """
-    if not url:
+    if not url or is_linkedin_url(url):
         return None
     if is_levels_job(url):
         return await _levels_text(job_id, url)
@@ -333,7 +343,7 @@ async def _fetch_job_text(job_id, url: str) -> str | None:
         return None
     finally:
         db.close()
-    if text and len(text.strip()) > 50:
+    if text and len(text.strip()) > 50 and not is_linkedin_placeholder(text):
         return text.strip()
     return None
 
@@ -902,7 +912,10 @@ async def score_single_job(job_id: str, cv_ids: list = None, depth: str = "full"
         job_text = await _fetch_job_text(job_id, job_url)
     if not job_text:
         logger.warning(f"Job {job_id} has no text, skipping scoring")
-        return "No job text to score"
+        from backend.job_monitor import mark_run_failed
+        reason = LINKEDIN_JOB_TEXT_REQUIRED if is_linkedin_url(job_url) else "No job text to score"
+        mark_run_failed(reason)
+        return reason
 
     # ── Phase 2: LLM scoring (no DB connection held) ──
     result = await score_job_sync(job_ref, cv_texts, db=None, depth=depth, preloaded_text=job_text)

@@ -4,6 +4,7 @@ Such a page is never content: stored as a job's page cache it becomes the text a
 LLM tailors a résumé against, and read as metadata it becomes the job title.
 """
 import re
+from urllib.parse import urlsplit
 
 # Checked against pages seen in the wild: Cloudflare's managed challenge
 # ("Just a moment...") and Indeed's login redirect ("Authenticating...").
@@ -25,3 +26,27 @@ def is_bot_wall(html: str | None) -> bool:
         return True
     lowered = html.lower()
     return any(marker in lowered for marker in _WALL_MARKERS)
+
+
+def is_linkedin_url(url):
+    try:
+        host = urlsplit(url or "").hostname or ""
+    except ValueError:
+        return False
+    return host == "linkedin.com" or host.endswith(".linkedin.com")
+
+
+def is_linkedin_placeholder(text):
+    """Recognize LinkedIn homepage and sign-in text that can leak into old job caches."""
+    folded = " ".join((text or "").casefold().split())
+    return (
+        "linkedin" in folded
+        and (
+            "welcome to your professional community" in folded
+            or "linkedin: log in or sign up" in folded
+            or sum(marker in folded for marker in (
+                "join now", "sign in", "people you may know",
+                "find the right job or internship for you", "sign in to view more content",
+            )) >= 3
+        )
+    )

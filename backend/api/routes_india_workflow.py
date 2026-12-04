@@ -76,6 +76,10 @@ class Approval(Input):
     confirmed: Literal[True]
 
 
+class PostingText(Input):
+    description: str = Field(min_length=51, max_length=16000)
+
+
 class PostingLocation(Input):
     location: Text
 
@@ -244,6 +248,22 @@ def update_posting_location(job_id: UUID, payload: PostingLocation, db: Session 
         job.arr_remote = job.arr_hybrid = job.arr_onsite = job.remote = None
         apply_arrangement_to_job(job)
         apply_location_to_job(job)
+        draft = get_draft(db, job_id, lock=True)
+        if draft:
+            draft.approval = None
+        db.commit()
+    return read_job(job_id, db)
+
+
+@router.put("/jobs/{job_id}/posting-text")
+def save_posting_text(job_id: UUID, payload: PostingText, db: Session = Depends(get_db)):
+    from backend.scraper._shared.bot_wall import is_linkedin_placeholder
+
+    if is_linkedin_placeholder(payload.description):
+        raise HTTPException(422, "Paste the job responsibilities and requirements from the posting.")
+    job = get_job(db, job_id, lock=True)
+    if job.description != payload.description:
+        job.description = payload.description
         draft = get_draft(db, job_id, lock=True)
         if draft:
             draft.approval = None

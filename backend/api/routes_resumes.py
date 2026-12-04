@@ -1077,19 +1077,24 @@ async def _resolve_tailoring_jd(job, db=None) -> str:
     fetch. Callers that already own a session pass it and keep the old
     "caller commits" behaviour.
     """
-    if (job.description or "").strip():
+    from backend.scraper._shared.bot_wall import is_linkedin_placeholder, is_linkedin_url
+
+    if (job.description or "").strip() and not is_linkedin_placeholder(job.description):
         return job.description
-    if (job_link(job) or "").strip():
+    url = job_link(job) or ""
+    if is_linkedin_url(url):
+        return ""
+    if url.strip():
         from backend.scraper.ats._descriptions import _fetch_job_description
-        fetched = await _fetch_job_description(job_link(job))
-        if fetched and fetched.strip():
+        fetched = await _fetch_job_description(url)
+        if fetched and fetched.strip() and not is_linkedin_placeholder(fetched):
             job.description = fetched
             if db is not None:
                 db.commit()
             else:
                 _persist_job_description(job.id, fetched)
             return fetched
-    return job.cached_page_text or ""
+    return "" if is_linkedin_placeholder(job.cached_page_text) else (job.cached_page_text or "")
 
 
 # Appended to the second attempt when the first reply carried no JSON: the model

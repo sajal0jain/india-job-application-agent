@@ -648,8 +648,14 @@ export default function V2JobFeed() {
     // the one-click path sends no cv_ids, so the run covers every base résumé
     api.post(`/analyze/${job.id}?depth=${defaultDepth}`, {}).then(() => {
       markFlight(job.id, ANALYZE, { resume_names: resumes.map((r) => r.name).filter(Boolean), depth: defaultDepth })
-    }).catch((e) => { delete pendingRef.current[job.id]; pushToast({ kind: 'error', msg: `Scoring failed for "${job.title}"${detailSuffix(e)}` }); console.error(e) })
-  }, [pushToast, defaultDepth, resumes, markFlight])
+    }).catch((e) => {
+      delete pendingRef.current[job.id]
+      pushToast({
+        kind: 'error', msg: `Scoring failed for "${job.title}"${detailSuffix(e)}`,
+        ...(e.response?.status === 422 ? { action: 'Open Application queue', onAction: () => navigate(`/application-queue/${job.id}`) } : {}),
+      })
+    })
+  }, [pushToast, defaultDepth, resumes, markFlight, navigate])
 
   // rescoreJob holds { label, jobs:[...] } — one job or a bulk set
   // `preferDepth` is for the one caller that is asking for a specific depth (the
@@ -684,9 +690,15 @@ export default function V2JobFeed() {
       try {
         await api.post(`/analyze/${job.id}?depth=${rescoreDepth}`, { cv_ids: rescoreSel })
         markFlight(job.id, ANALYZE, { resume_names: names, depth: rescoreDepth })
-      } catch (e) { delete pendingRef.current[job.id]; console.error(e) }
+      } catch (e) {
+        delete pendingRef.current[job.id]
+        pushToast({
+          kind: 'error', msg: `Scoring failed for "${job.title || 'this job'}"${detailSuffix(e)}`,
+          ...(e.response?.status === 422 ? { action: 'Open Application queue', onAction: () => navigate(`/application-queue/${job.id}`) } : {}),
+        })
+      }
     }
-  }, [rescoreJob, rescoreSel, rescoreOpts, rescoreDepth, pushToast, markFlight])
+  }, [rescoreJob, rescoreSel, rescoreOpts, rescoreDepth, pushToast, markFlight, navigate])
 
   const runResume = useCallback(async (mode, list, baseId) => {
     setPicker(null)

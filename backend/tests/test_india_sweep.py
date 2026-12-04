@@ -39,7 +39,7 @@ def test_import_marks_location_review_and_skips_duplicate(test_db, monkeypatch):
     postings = [
         {"title": "Director of AI", "company": "Sample", "url": "https://jobs.lever.co/sample/one", "location": "Gurgaon"},
         {"title": "Director of AI", "company": "Sample", "url": "https://jobs.lever.co/sample/two", "location": "Remote"},
-        {"title": "Director of AI", "company": "Sample", "url": "https://jobs.lever.co/sample/three", "location": "Mumbai"},
+        {"title": "Director of AI", "company": "Sample", "url": "https://jobs.lever.co/sample/three", "location": "Jaipur"},
         {"title": "Junior Analyst", "company": "Sample", "url": "https://jobs.lever.co/sample/four", "location": "Gurgaon"},
     ]
     counts = discovery.import_candidates(postings, "india_employer")

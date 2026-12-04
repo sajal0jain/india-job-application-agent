@@ -27,6 +27,11 @@ def test_titles(title, level):
 @pytest.mark.parametrize(("location", "arrangement", "expected"), [
     ("Gurgaon, Haryana", "hybrid", "match"),
     ("Delhi NCR", None, "match"),
+    ("Haryana", None, "match"),
+    ("Harayana", None, "match"),
+    ("Mumbai", None, "match"),
+    ("Chennai", "hybrid", "match"),
+    ("Jaipur", None, "outside"),
     ("Greater Noida", "onsite", "match"),
     ("India", "Remote", "match"),
     ("Remote - India", None, "match"),
@@ -58,7 +63,7 @@ def test_preview_filters_and_reports_feed_failures(monkeypatch):
             *jobs, jobs[0],
             {"title": "AI Director", "url": f"{BOARD}/jobs/30", "location": "Remote"},
             {"title": "Analytics Manager", "url": f"{BOARD}/jobs/40", "location": "Noida"},
-            {"title": "Analytics Director", "url": f"{BOARD}/jobs/50", "location": "Mumbai"},
+            {"title": "Analytics Director", "url": f"{BOARD}/jobs/50", "location": "Jaipur"},
             {"title": "AI Director", "url": "javascript:alert(1)", "location": "Delhi"},
         ], []
 

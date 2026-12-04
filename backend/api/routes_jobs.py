@@ -266,9 +266,14 @@ def _location_preset(key):
     """Common India search areas, using posting evidence rather than job source."""
     from sqlalchemy import and_, exists, or_
     from backend.models.db import JobLocation
+    from backend.scraper.india_discovery import METRO_CITIES, NCR_CITIES, NCR_TERMS
 
     location = func.lower(func.trim(func.coalesce(Job.location, "")))
-    ncr = location.regexp_match(r"(^|[^a-z])(gurugram|gurgaon|delhi|ncr|noida|ghaziabad|faridabad)([^a-z]|$)")
+    def matches_terms(terms):
+        return location.regexp_match(r"(^|[^a-z])(" + "|".join(terms) + r")([^a-z]|$)")
+
+    ncr = matches_terms(NCR_TERMS)
+    metro = matches_terms(METRO_CITIES)
     remote = or_(Job.arr_remote.is_(True), and_(
         Job.arr_remote.is_(None), location.regexp_match(r"(^|[^a-z])(remote|work from home|work from anywhere)([^a-z]|$)")
     ))
@@ -276,14 +281,19 @@ def _location_preset(key):
     excludes_india = location.regexp_match(r"(except|excluding|outside|not based in|no)[ -]+india([^a-z]|$)")
     worldwide = location.regexp_match(r"(^|[^a-z])(worldwide|global|globally|anywhere in the world|work from anywhere)([^a-z]|$)")
     restricted = location.regexp_match(r"(^|[^a-z])(only|except|excluding|restricted to|limited to|must be based|must reside|outside india|not based in)([^a-z]|$)")
-    ncr_city = exists().where(
+    ncr_place = exists().where(
         JobLocation.job_id == Job.id, JobLocation.country == "IN",
-        JobLocation.city.in_(("gurgaon", "gurugram", "delhi", "new delhi", "noida",
-                             "greater noida", "ghaziabad", "faridabad")),
+        or_(JobLocation.city.in_(NCR_CITIES),
+            func.lower(JobLocation.region).in_(("hr", "haryana", "harayana"))),
+    )
+    metro_place = exists().where(
+        JobLocation.job_id == Job.id, JobLocation.country == "IN",
+        JobLocation.city.in_(METRO_CITIES),
     )
     return {
-        "@delhi-ncr": or_(ncr, ncr_city),
-        "@remote-india": and_(remote, or_(india, ncr), ~excludes_india),
+        "@delhi-ncr": or_(ncr, ncr_place),
+        "@other-metros": or_(metro, metro_place),
+        "@remote-india": and_(remote, or_(india, ncr, metro), ~excludes_india),
         "@remote-worldwide": and_(remote, worldwide, ~restricted),
         "@location-review": location.in_(("", "unknown", "not specified", "remote", "work from home")),
     }.get(key)

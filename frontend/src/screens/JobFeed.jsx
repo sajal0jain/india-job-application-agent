@@ -118,7 +118,8 @@ const everyText = (min) => {
   return r ? `${part(h, 'hour')} ${part(r, 'minute')}` : part(h, 'hour')
 }
 const LOCATION_PRESETS = [
-  ['@delhi-ncr', 'Delhi NCR', 'Gurgaon Gurugram Noida Ghaziabad Faridabad'],
+  ['@delhi-ncr', 'Delhi NCR', 'Haryana Harayana Gurgaon Gurugram Noida Ghaziabad Faridabad'],
+  ['@other-metros', 'Other Metro Cities', 'Mumbai Pune Kolkata Hyderabad Chennai'],
   ['@remote-india', 'Remote · India listed'],
   ['@remote-worldwide', 'Remote · Worldwide listed'],
   ['@location-review', 'Location missing or needs review'],

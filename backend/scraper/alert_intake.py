@@ -58,7 +58,7 @@ POSTING_PATH = re.compile(r"/(?:comm/)?jobs/view/(?:[^/]+-)?([0-9]+)/?")
 
 _LAYOUT_SUFFIX = r"(?:\s*\((?:remote|hybrid|on[ -]?site)\))?"
 _LOCAL = re.compile(
-    r"(?:gurugram|gurgaon|(?:new )?delhi(?:[ -]?ncr)?|(?:greater )?noida|ghaziabad|faridabad)" + _LAYOUT_SUFFIX, re.I,
+    r"(?:gurugram|gurgaon|(?:new )?delhi(?:[ -]?ncr)?|(?:greater )?noida|ghaziabad|faridabad|haryana|harayana|mumbai|pune|kolkata|hyderabad|chennai)" + _LAYOUT_SUFFIX, re.I,
 )
 _REMOTE = re.compile(r"(?:remote|worldwide remote|remote worldwide|remote global|work from home)", re.I)
 

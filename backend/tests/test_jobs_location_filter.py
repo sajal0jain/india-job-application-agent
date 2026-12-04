@@ -361,3 +361,16 @@ def test_india_presets_filter_posting_text_without_guessing_remote_eligibility(t
     assert _count(test_db, "@remote-worldwide") == 1
     assert _count(test_db, "@location-review") == 2
     assert _count(test_db, "@delhi-ncr,@remote-india") == 3
+
+
+def test_india_location_groups_cover_haryana_and_other_metros(test_db):
+    raw_locations = ["Haryana", "Harayana", "Gurgaon", "Gurugram", "Mumbai", "Pune",
+                     "Kolkata", "Hyderabad", "Chennai", "Jaipur"]
+    for index, location in enumerate(raw_locations):
+        _make(test_db, index, []).location = location
+    _make(test_db, 20, [("IN", "HR", "hisar")])
+    _make(test_db, 21, [("IN", None, "chennai")])
+    test_db.commit()
+    assert _count(test_db, "@delhi-ncr") == 5
+    assert _count(test_db, "@other-metros") == 6
+    assert _count(test_db, "@delhi-ncr,@other-metros") == 11

@@ -22,8 +22,11 @@ DIRECTOR = re.compile(r"\b(?:director|head)\b", re.I)
 MANAGER = re.compile(r"\bmanager\b", re.I)
 SUPPORT = re.compile(r"\b(?:assistant to|executive assistant|account manager|"
                      r"project manager|program manager|product manager)\b", re.I)
-NCR = re.compile(r"\b(?:gurugram|gurgaon|delhi(?:[ -]?ncr)?|new delhi|"
-                 r"(?:greater )?noida|ghaziabad|faridabad)\b", re.I)
+NCR_CITIES = ("gurugram", "gurgaon", "delhi", "new delhi", "noida", "greater noida", "ghaziabad", "faridabad")
+NCR_TERMS = (*NCR_CITIES, "ncr", "delhincr", "haryana", "harayana")
+METRO_CITIES = ("mumbai", "pune", "kolkata", "hyderabad", "chennai")
+NCR = re.compile(r"\b(?:" + "|".join(NCR_TERMS) + r")\b", re.I)
+OTHER_METRO = re.compile(r"\b(?:" + "|".join(METRO_CITIES) + r")\b", re.I)
 INDIA = re.compile(r"\bindia\b", re.I)
 REMOTE = re.compile(r"\b(?:remote|work from home|work from anywhere)\b", re.I)
 WORLDWIDE = re.compile(r"\b(?:worldwide|anywhere in the world|globally|global|work from anywhere)\b", re.I)
@@ -63,7 +66,7 @@ def location_match(posting):
         for entry in entries:
             if excludes_india:
                 continue
-            if (INDIA.search(entry) or NCR.search(entry)) and (
+            if (INDIA.search(entry) or NCR.search(entry) or OTHER_METRO.search(entry)) and (
                 arrangement == "remote" or REMOTE.search(entry)
             ):
                 return "match", "Remote with an India location", ", ".join(places)
@@ -73,6 +76,8 @@ def location_match(posting):
             return "match", "Worldwide remote with no location restriction listed", ", ".join(places)
     if arrangement != "remote" and any(NCR.search(entry) for entry in entries):
         return "match", "Delhi NCR location", ", ".join(places)
+    if arrangement != "remote" and any(OTHER_METRO.search(entry) for entry in entries):
+        return "match", "Other Metro Cities", ", ".join(places)
     if arrangement == "remote" or any(REMOTE.search(entry) for entry in entries):
         return "review", "Remote eligibility for India needs confirmation", ", ".join(places)
     if not entries:

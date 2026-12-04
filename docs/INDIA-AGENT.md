@@ -145,10 +145,10 @@ Confirm the details and click **Prepare tailored draft**. The local matcher
 uses the posting text to select from verified CV facts. An existing draft
 is kept if the same posting is opened again.
 
-For an existing posting, open **Application queue → Import missing posting
-details**. Paste the visible LinkedIn text and choose **Extract from copied
-text**, or paste the employer's public posting URL and choose **Load employer
-details**. Review the filled fields and click **Save posting details** to
+For an existing LinkedIn posting, open **Application queue → Paste LinkedIn
+listing**. Paste the visible job header and **About the job** section, then
+choose **Extract LinkedIn details**. You can also load the employer's public
+posting URL from the employer posting option. Review the filled fields and click **Save posting details** to
 update the same job in Jobs and Application queue.
 
 ### Optional AI

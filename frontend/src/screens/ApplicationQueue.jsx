@@ -282,21 +282,35 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
   if (error) return <Card><p role="alert">{error}</p></Card>
   if (!job) return <Card><p>Loading job…</p></Card>
 
+  const linkedin = /^https:\/\/(?:[\w-]+\.)?linkedin\.com\//i.test(job.url || '')
+  const copiedPostingBox = (
+    <>
+      <p>Copy the visible job header and About the job section, then paste them here.</p>
+      <Textarea ariaLabel={linkedin ? 'LinkedIn posting text' : 'Copied job posting'}
+        placeholder="Paste the posting text" value={copiedPosting} onChange={setCopiedPosting} rows={5}
+        maxLength={24000} disabled={!!busy} />
+      <p><Button variant="secondary" disabled={!!busy || copiedPosting.trim().length < 51}
+        onClick={() => run('parse-posting', async () => {
+          const { data } = await api.post(`${PATH}/posting/parse-text`, { text: copiedPosting.trim() })
+          prefill(data)
+          setImportNote('Review the filled fields and save the posting details.')
+        })}>{linkedin ? 'Extract LinkedIn details' : 'Extract from copied text'}</Button></p>
+    </>
+  )
+
   return (
     <Card>
       <Heading strong>{job.title} · {job.company}</Heading>
-      {job.url && <Link href={job.url} target="_blank" rel="noopener noreferrer">Open employer posting</Link>}
+      {job.url && <Link href={job.url} target="_blank" rel="noopener noreferrer">
+        {linkedin ? 'Open LinkedIn posting' : 'Open employer posting'}
+      </Link>}
+      {linkedin && <section aria-label="Import LinkedIn listing">
+        <Heading strong>Paste LinkedIn listing</Heading>
+        {copiedPostingBox}
+      </section>}
       <details>
-        <summary>Import missing posting details</summary>
-        <p>Open the posting, copy its header and About the job section, then paste them here. You can also load the employer’s public job link.</p>
-        <Textarea ariaLabel="Copied job posting" value={copiedPosting} onChange={setCopiedPosting} rows={4}
-          maxLength={24000} disabled={!!busy} />
-        <p><Button variant="secondary" disabled={!!busy || copiedPosting.trim().length < 51}
-          onClick={() => run('parse-posting', async () => {
-            const { data } = await api.post(`${PATH}/posting/parse-text`, { text: copiedPosting.trim() })
-            prefill(data)
-            setImportNote('Review the filled fields and save the posting details.')
-          })}>Extract from copied text</Button></p>
+        <summary>{linkedin ? 'Use the employer’s public posting instead' : 'Import missing posting details'}</summary>
+        {!linkedin && copiedPostingBox}
         <Input ariaLabel="Public employer posting URL" placeholder="https://…" value={employerLink}
           onChange={setEmployerLink} maxLength={2000} disabled={!!busy} />
         <p><Button variant="secondary" disabled={!!busy || !employerLink.trim()}
@@ -305,8 +319,8 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
             prefill(data)
             setImportNote(data.note || 'Review the filled fields and save the posting details.')
           })}>Load employer details</Button></p>
-        {importNote && <p role="status">{importNote}</p>}
       </details>
+      {importNote && <p role="status">{importNote}</p>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <Input ariaLabel="Posting title" placeholder="Job title" value={title} onChange={setTitle} maxLength={360} disabled={!!busy} />
         <Input ariaLabel="Posting employer" placeholder="Employer" value={company} onChange={setCompany} maxLength={240} disabled={!!busy} />

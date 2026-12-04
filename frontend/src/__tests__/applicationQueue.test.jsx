@@ -94,9 +94,8 @@ it('previews copied posting details and saves them to the same job on confirmati
   render(<MemoryRouter initialEntries={['/application-queue/existing-job']}>
     <Routes><Route path="/application-queue/:jobId" element={<ApplicationQueue />} /></Routes>
   </MemoryRouter>)
-  fireEvent.click(await screen.findByText('Import missing posting details'))
-  fireEvent.change(screen.getByLabelText('Copied job posting'), { target: { value: details.description } })
-  fireEvent.click(screen.getByRole('button', { name: 'Extract from copied text' }))
+  fireEvent.change(await screen.findByLabelText('LinkedIn posting text'), { target: { value: details.description } })
+  fireEvent.click(screen.getByRole('button', { name: 'Extract LinkedIn details' }))
   await waitFor(() => expect(screen.getByLabelText('Posting employer').value).toBe(details.company))
   expect(api.put).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Save posting details' }))

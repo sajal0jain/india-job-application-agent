@@ -503,3 +503,24 @@ Unrelated employer profile
     assert result["description"] == preview["description"] and result["company"] == "Sample Employer"
     assert test_db.query(Job).count() == 1
     assert test_db.get(Job, job_id).loc_country == "IN"
+
+
+def test_parse_visible_linkedin_header_without_field_labels():
+    preview = routes.preview_copied_posting(routes.CopiedPosting(text="""Sample Employer logo
+Sample Employer
+Share
+Show more options
+Director of Data Science
+Gurgaon, Haryana, India · Reposted 2 days ago · 18 applicants
+About the job
+Lead the data science team and own forecasting and model governance.
+Show less
+About the company
+Unrelated text
+"""))
+    assert preview == {
+        "title": "Director of Data Science",
+        "company": "Sample Employer",
+        "location": "Gurgaon, Haryana, India",
+        "description": "Lead the data science team and own forecasting and model governance.",
+    }

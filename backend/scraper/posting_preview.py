@@ -91,15 +91,25 @@ def parse_copied_posting(text):
         }
         if len(values) == 1:
             fields[field] = next(iter(values))[:360 if field == "title" else 240]
-    if not fields["location"]:
-        places = set()
-        for line in header:
-            parts = re.split(r"\s+[·•]\s+", line, maxsplit=1)
-            if len(parts) == 2 and re.match(r"(?:reposted\s+)?(?:\d+\s+\w+\s+ago|promoted|\d+\s+applicants)", parts[1], re.I):
-                if place := _reported_location(parts[0]):
-                    places.add(place)
-        if len(places) == 1:
-            fields["location"] = places.pop()
+    metadata = []
+    for index, line in enumerate(header):
+        parts = re.split(r"\s+[·•]\s+", line, maxsplit=1)
+        if len(parts) == 2 and re.match(r"(?:reposted\s+)?(?:\d+\s+\w+\s+ago|promoted|\d+\s+applicants)", parts[1], re.I):
+            if place := _reported_location(parts[0]):
+                metadata.append((index, place))
+    places = {place for _, place in metadata}
+    if len(places) == 1 and not fields["location"]:
+        fields["location"] = places.pop()
+    if len(metadata) == 1 and "company" not in fields and "title" not in fields:
+        # LinkedIn's compact listing header normally puts the company and title
+        # immediately before the location/date line, with optional UI controls.
+        controls = {"share", "show more options", "company logo", "more actions"}
+        names = list(dict.fromkeys(line for line in header[:metadata[0][0]]
+                                  if line.casefold() not in controls and not line.casefold().endswith(" logo")))
+        if (len(names) == 2
+                and all(not re.match(r"https?://|(?:job )?(?:title|location|company|employer)\s*:", line, re.I) for line in names)
+                and len(names[0]) <= 240 and len(names[1]) <= 360):
+            fields["company"], fields["title"] = names
     return fields
 
 

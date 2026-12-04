@@ -75,6 +75,10 @@ it('imports Word facts for review and keeps existing contact facts', async () =>
     target: { files: [new File(['sample'], 'sample.docx')] },
   })
   expect((await screen.findByLabelText('Claim 2')).value).toBe(imported.text)
+  expect(api.post).toHaveBeenCalledWith('/india-workflow/profile/import-preview', expect.any(FormData), {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  expect(api.post.mock.calls[0][1].get('file').name).toBe('sample.docx')
   expect(screen.getByLabelText('Claim 1').value).toBe(existing.text)
   expect(screen.queryByLabelText('Claim 3')).toBeNull()
   expect(screen.getByRole('button', { name: 'Save verified facts' }).getAttribute('aria-disabled')).toBe('true')

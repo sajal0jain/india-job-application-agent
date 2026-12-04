@@ -65,7 +65,9 @@ export default function ApplicationQueue() {
     if (!file) return
     const body = new FormData()
     body.append('file', file)
-    const { data } = await api.post(`${PATH}/profile/import-preview`, body)
+    const { data } = await api.post(`${PATH}/profile/import-preview`, body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     const normalize = (text) => text.trim().toLowerCase().replace(/\s+/g, ' ')
     const key = ({ section, text }) => CONTACT.includes(section) ? section : `${section}:${normalize(text)}`
     const seen = new Set(facts.filter(({ text }) => text.trim()).map(key))
@@ -101,6 +103,7 @@ export default function ApplicationQueue() {
               if (file) run('import-cv', () => importCv(file))
             }} />
           </label></p>
+          {busy === 'import-cv' && <p role="status">Reading your Word CV…</p>}
           <p>The import runs locally. Review the extracted wording, section, and source before saving.</p>
           <p>Add each claim as it should appear on your resume. For experience, include the employer, role and dates where relevant. Record a source excerpt or reference for every fact. Add contact details separately and use Screening for confirmed answers such as notice period or work authorization.</p>
           {facts.map((fact, index) => (

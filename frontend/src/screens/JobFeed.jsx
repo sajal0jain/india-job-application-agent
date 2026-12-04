@@ -863,10 +863,12 @@ export default function V2JobFeed() {
       .catch(() => setCachedHtml('<p style="padding:16px;font-family:sans-serif">No cached snapshot.</p>'))
   }, [detail, viewCached, cachedHtml])
 
+  const savedDescription = detail?.description?.trim() || ''
+
   // Extension off: probe whether the posting will embed (X-Frame-Options / CSP frame-ancestors).
   // Always try the live iframe first — only a confident block routes to the extension message; the probe runs once per host and is cached.
   useEffect(() => {
-    if (!detail || !openLink(detail) || viewCached || extActive) return
+    if (!detail || savedDescription || !openLink(detail) || viewCached || extActive) return
     const host = hostOf(openLink(detail))
     if (!host || frameCache.current[host] !== undefined) return
     const id = detail.id
@@ -879,13 +881,13 @@ export default function V2JobFeed() {
       try { localStorage.setItem(FRAME_KEY, JSON.stringify(next)) } catch {}
       if (detailRef.current?.id === id) setFrameOk(ok)
     }).catch(() => { /* unknown — leave the optimistic frame up */ })
-  }, [detail, viewCached, extActive])
+  }, [detail, savedDescription, viewCached, extActive])
 
   // The src the live posting frame gets. Any route away from it (cached snapshot, confirmed block,
   // a load that never arrived) makes it null, and the pane renders the cached or fallback branch.
   const cachedAvail = __DEMO__ ? !!detail : !!(detail && detail.status === 'applied' && detail.has_cached_page)
   const frameJobId = detail?.id || null
-  const frameSrc = (openLink(detail) && !(viewCached && cachedAvail) && (extActive || frameOk !== false) && frameDeadId !== detail.id) ? openLink(detail) : null
+  const frameSrc = (!savedDescription && openLink(detail) && !(viewCached && cachedAvail) && (extActive || frameOk !== false) && frameDeadId !== detail.id) ? openLink(detail) : null
   // Cover goes up when a frame mounts/src changes, down on load/error or the safety timeout (closed-over id
   // guards a stale timer). Layout effect so the cover paints with the frame's first frame, not one paint late.
   useLayoutEffect(() => {
@@ -1805,10 +1807,10 @@ export default function V2JobFeed() {
                   <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     {dCached && !__DEMO__ && (
                       <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 9, padding: '9px 30px', borderBottom: '1px solid var(--line)', background: 'var(--surface-2)' }}>
-                        <span style={{ fontSize: 12, color: viewCached ? 'var(--accent)' : 'var(--muted)' }}>{viewCached ? 'Cached snapshot · captured when you applied' : 'Live posting'}</span>
+                        <span style={{ fontSize: 12, color: viewCached ? 'var(--accent)' : 'var(--muted)' }}>{viewCached ? 'Cached snapshot · captured when you applied' : savedDescription ? 'Saved posting text' : 'Live posting'}</span>
                         <Segmented variant="inset" ariaLabel="Posting view" value={viewCached ? 'cached' : 'live'}
                           onChange={(v) => setViewCached(v === 'cached')} style={{ marginLeft: 'auto' }}
-                          options={[{ value: 'live', label: 'Live' }, { value: 'cached', label: 'Cached' }]} />
+                          options={[{ value: 'live', label: savedDescription ? 'Saved text' : 'Live' }, { value: 'cached', label: 'Cached' }]} />
                       </div>
                     )}
                     {viewCached && dCached ? (
@@ -1825,6 +1827,13 @@ export default function V2JobFeed() {
                             onReset={() => zoomTo(100)} style={{ position: 'absolute', right: 30, top: 14, zIndex: 6 }} />
                         )}
                       </div>
+                    ) : savedDescription ? (
+                      <section aria-label="Saved job description" style={{ padding: '20px 30px 28px', maxWidth: '78ch' }}>
+                        <Heading strong>Job description</Heading>
+                        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55, marginTop: 10 }}>
+                          {savedDescription}
+                        </div>
+                      </section>
                     ) : frameSrc ? (
                       /* optimistic: always try the live frame; only a confirmed block swaps it out. `key` remounts
                          per job/src so the previous posting is gone at once; the cover fills the gap until onLoad fires. */
@@ -1858,7 +1867,7 @@ export default function V2JobFeed() {
                           {/* ui: keep — dashed 44px warning glyph, not an add-line */}
                           <div style={{ width: 44, height: 44, border: '1px dashed var(--edge)', borderRadius: 'var(--radius-control)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: 'var(--muted)' }}>▲</div>
                           <Heading>This page can't be shown here</Heading>
-                          <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--text-2)' }}>{d.company} does not allow its page to be shown inside another site. {dCached ? 'You applied to this role, so a cached snapshot is available.' : 'Open it in a new tab, or install the Navigator extension, which removes that restriction.'}</span>
+                          <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--text-2)' }}>{d.company} does not allow its page to be shown inside another site. {dCached ? 'You applied to this role, so a cached snapshot is available.' : 'Open it in a new tab. Save the posting text in Application queue to read it here.'}</span>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
                             {/* round 9: `Button href` renders the real anchor this
                                 needed, on the primary button's own paint (which is

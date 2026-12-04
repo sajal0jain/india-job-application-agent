@@ -31,7 +31,7 @@ it('fills only unique approved empty text controls and never submits', () => {
   ]
 
   expect(fillApprovedFields({ ...target, path: '/another-job' }, fields).filled).toBe(0)
-  expect(fillApprovedFields(target, fields)).toEqual({ filled: 1 })
+  expect(fillApprovedFields(target, fields)).toMatchObject({ filled: 1, filledLabels: ['Email'], reviewLabels: ['Full name', 'Notice period', 'CV'] })
   expect(document.querySelector('input[type="email"]').value).toBe('sample@example.invalid')
   expect(document.querySelector('input[value]').value).toBe('Already entered')
   expect(document.querySelector('textarea').value).toBe('')

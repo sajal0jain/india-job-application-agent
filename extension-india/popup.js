@@ -24,23 +24,42 @@ form.addEventListener('submit', async (event) => {
     if (submitting && (!confirmed || !isLeverForm(tab.url))) {
       throw new Error('Review and confirm the completed Lever form before submitting.')
     }
-    const response = await fetch(`http://127.0.0.1:${port.value}/api/india-workflow/jobs/${jobId}/fill`, {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ page_url: tab.url }),
-      cache: 'no-store',
-    })
+    const route = `http://127.0.0.1:${port.value}/api/india-workflow/jobs/${jobId}`
+    function request(endpoint, body) {
+      return fetch(`${route}/${endpoint}`, {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      })
+    }
+    const response = await request('fill', { page_url: tab.url })
     const data = await response.json()
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Autofill request was rejected.')
+    let pdfBytes = null
+    if (!submitting && isLeverForm(tab.url)) {
+      const pdf = await request('approved-resume.pdf', { page_url: tab.url, revision: data.revision })
+      if (!pdf.ok) {
+        const problem = await pdf.json()
+        throw new Error(typeof problem.detail === 'string' ? problem.detail : 'Could not load the approved PDF.')
+      }
+      if (!pdf.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('The dashboard did not return a PDF.')
+      pdfBytes = Array.from(new Uint8Array(await pdf.arrayBuffer()))
+    }
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: submitting ? submitReviewedLeverForm : fillApprovedFields,
-      args: submitting ? [data.target] : [data.target, data.fields],
+      args: submitting ? [data.target] : [data.target, data.fields, pdfBytes],
     })
     status.textContent = result.error || (submitting
       ? 'Submission requested. Verify the employer confirmation before logging it in the dashboard.'
-      : `Filled ${result.filled} fields. Complete any remaining fields and review before submitting.`)
+      : [
+          result.filledLabels.length ? `Filled: ${result.filledLabels.join(', ')}.` : 'No fields filled.',
+          result.reviewLabels.length ? `Check: ${[...new Set(result.reviewLabels)].join(', ')}.` : '',
+          result.attachment,
+          'Review the form and complete any remaining fields before submitting.',
+        ].filter(Boolean).join(' '))
   } catch (error) {
     status.textContent = error.message || 'Could not reach the dashboard.'
   } finally {

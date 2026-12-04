@@ -331,7 +331,7 @@ function JobReview({ jobId, facts, busy, run, refreshQueue }) {
           {draft.approved && !dirty && !job.tracked && (
             <>
               {job.target && <p>Open the approved posting, then use the Approved Autofill extension. Job ID <code>{jobId}</code></p>}
-              <p>Attach the reviewed PDF on the employer site. For a supported Lever form, use Submit reviewed application in the extension after reviewing the completed form. For other sites, use the employer’s submit button.</p>
+              <p>On supported Lever forms, the extension can attach the approved PDF. Review the form and attachment before using Submit reviewed application. For other sites, attach the PDF and submit on the employer’s page.</p>
               <p><label><input type="checkbox" checked={submitted} disabled={!!busy}
                 onChange={(event) => setSubmitted(event.target.checked)} /> I submitted this application on the employer site.</label></p>
               <Button disabled={!!busy || !submitted} onClick={() => run('track', async () => {

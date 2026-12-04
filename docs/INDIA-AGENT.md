@@ -118,7 +118,7 @@ docker compose -p jn-india-phase1 -f docker-compose.yml -f compose.local.yml up 
    The renderer validates page count and extracted fact order. Editing the
    draft or master facts revokes approval. A changed posting requires a
    fresh draft.
-4. Open the employer posting and attach the reviewed PDF. Submit on the
+4. Open the employer application form and verify the reviewed PDF is attached. Submit on the
    employer site or use the extension's confirmed submission for a supported Lever form.
    Select **Log submitted application** only after the employer confirms it.
    The record appears in **Applications**. The queue blocks duplicate records
@@ -173,8 +173,9 @@ current dashboard key. The extension uses the key for the loopback request
 and does not store it. Click **Fill approved fields**. The server rechecks
 approval and posting identity. The browser checks that the tab still matches.
 
-For a supported single-page Lever application, attach the reviewed PDF and
-complete any unanswered fields. Reopen the extension on the application page,
+For a supported single-page Lever application, **Fill approved fields** also
+attaches the approved PDF if the résumé input is empty. Review the attachment
+and check the popup for fields to review. Complete any unanswered fields. Reopen the extension on the application page,
 enter the dashboard key again, check the submission confirmation, and click
 **Submit reviewed application**. The native employer submit button is invoked
 only after the app rechecks approval and the exact posting. If the site requires
@@ -183,8 +184,8 @@ the employer confirms receipt. Reload the unpacked extension after updating
 the repository.
 
 The extension fills empty, visible, uniquely labelled text controls in the
-active document. Dropdowns, file uploads, embedded forms, and unsupported
-sites are manual. It sets values without dispatching input events, so some
+active document. Dropdowns, embedded forms, and unsupported sites are manual.
+Attach your own file on forms outside the supported Lever workflow. It sets values without dispatching input events, so some
 sites may require you to re-enter values. Use it only on employer pages that
 permit the corresponding autofill or submission workflow.
 
@@ -291,7 +292,7 @@ its coverage depends on the alerts LinkedIn sends to the connected mailbox.
 ## Job alerts and CV ranking
 
 **Searches → Import a job alert** accepts a single employer posting URL, pasted alert content, or an email
-saved as `.eml`. Preview the recognized LinkedIn, Naukri, Foundit, and
+saved as `.eml`. Preview the recognized LinkedIn, Naukri, iimjobs, Indeed, Hirist, Foundit, and
 Instahyre direct posting links, correct their titles, add employer and
 location, and optionally paste the posting text. Import each relevant job
 for review. The preview works on the submitted file or text and does not
@@ -356,3 +357,9 @@ details** shows each source's result, failures, and page limits. The
 separate **Advanced search tools** section holds employer previews and
 saved search configurations. **Import a job alert** accepts a job-alert
 email or pasted links.
+
+The manual source links include LinkedIn, Naukri, iimjobs, Indeed, and Hirist.
+Copy the individual posting URL from the portal, or paste a company career-page
+posting directly. Direct posting links in saved alerts can also be previewed.
+The dedicated LinkedIn email scan and configured employer board feeds supply
+recurring discovery for these sources.

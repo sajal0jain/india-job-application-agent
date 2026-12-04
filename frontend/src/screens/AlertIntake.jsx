@@ -2,6 +2,14 @@ import React, { useState } from 'react'
 import api from '../api'
 import { Button, Card, Heading, Input, Textarea } from '../ui'
 
+const JOB_PORTALS = [
+  ['LinkedIn', 'https://www.linkedin.com/jobs/'],
+  ['Naukri', 'https://www.naukri.com/'],
+  ['iimjobs', 'https://www.iimjobs.com/'],
+  ['Indeed', 'https://in.indeed.com/'],
+  ['Hirist', 'https://www.hirist.tech/'],
+]
+
 export default function AlertIntake() {
   const [text, setText] = useState('')
   const [jobs, setJobs] = useState([])
@@ -27,7 +35,10 @@ export default function AlertIntake() {
   return (
     <Card>
       <Heading strong>Import a job link or alert</Heading>
-      <p>Paste one employer job link, or load a job alert from LinkedIn, Naukri, Foundit, or Instahyre.</p>
+      <p>Open a portal and copy an individual posting link, paste a company career-page posting, or load a saved job-alert email.</p>
+      <p>{JOB_PORTALS.map(([label, url], index) => <React.Fragment key={url}>
+        {index > 0 && ' · '}<a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+      </React.Fragment>)}</p>
       <input type="file" accept=".eml,.txt,.html" aria-label="Load job alert email" disabled={busy}
         onChange={(event) => {
           const file = event.target.files[0]

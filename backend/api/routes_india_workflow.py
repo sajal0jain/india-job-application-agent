@@ -80,6 +80,10 @@ class Fill(Input):
     page_url: str = Field(max_length=2048)
 
 
+class AttachResume(Fill):
+    revision: str = Field(min_length=64, max_length=64)
+
+
 def profile(db, lock=False):
     query = db.query(IndiaWorkflowProfile)
     return (query.with_for_update() if lock else query).one_or_none()
@@ -388,18 +392,23 @@ def revoke(job_id: UUID, db: Session = Depends(get_db)):
     return describe(draft, job, facts)
 
 
-@router.post("/jobs/{job_id}/fill")
-def fill(job_id: UUID, payload: Fill, response: Response, db: Session = Depends(get_db)):
+def approved_form(db, job_id, page_url, expected=None):
     facts = require_profile(db, lock=True).facts
     job = get_job(db, job_id, lock=True)
     draft = get_draft(db, job_id, lock=True)
-    check_revision(draft, job, facts, approved=True)
+    check_revision(draft, job, facts, expected=expected, approved=True)
     target = application_target(job.url or "")
-    page = application_target(payload.page_url)
+    page = application_target(page_url)
     if not target or page != target:
         raise HTTPException(409, "Open the approved posting on its supported employer ATS first.")
     if duplicate_applications(db, job).first():
         raise HTTPException(409, "An application for this requisition is already tracked.")
+    return facts, draft, target
+
+
+@router.post("/jobs/{job_id}/fill")
+def fill(job_id: UUID, payload: Fill, response: Response, db: Session = Depends(get_db)):
+    facts, draft, target = approved_form(db, job_id, payload.page_url)
     values = {fact["id"]: fact["text"] for fact in facts}
     fields = [{"label": CONTACT[fact["section"]], "value": fact["text"]}
               for fact in facts if fact["section"] in CONTACT]
@@ -407,7 +416,20 @@ def fill(job_id: UUID, payload: Fill, response: Response, db: Session = Depends(
                for answer in draft.data["answers"] if answer["fact_id"]]
     response.headers["Cache-Control"] = "no-store"
     query = urlsplit(payload.page_url).query
-    return {"target": {**target, "search": f"?{query}" if query else ""}, "fields": fields}
+    return {"target": {**target, "search": f"?{query}" if query else ""}, "fields": fields, "revision": revision(draft)}
+
+
+@router.post("/jobs/{job_id}/approved-resume.pdf")
+async def approved_resume(job_id: UUID, payload: AttachResume, db: Session = Depends(get_db)):
+    facts, draft, target = approved_form(db, job_id, payload.page_url, expected=payload.revision)
+    if (target["origin"] != "https://jobs.lever.co"
+            or urlsplit(payload.page_url).path.rstrip("/") != f'{target["path"]}/apply'):
+        raise HTTPException(409, "Open the approved Lever application form to attach a résumé.")
+    selection = draft.data["resume_fact_ids"]
+    db.rollback()
+    pdf = await render_resume(facts, selection)
+    approved_form(db, job_id, payload.page_url, expected=payload.revision)
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/jobs/{job_id}/submitted")

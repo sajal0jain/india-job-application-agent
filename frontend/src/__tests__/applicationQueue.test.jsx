@@ -28,7 +28,7 @@ it('requires a separate review and submitted confirmation', async () => {
   expect(approval.getAttribute('aria-disabled')).toBe('true')
   fireEvent.click(screen.getByLabelText(/I reviewed this job/))
   fireEvent.click(approval)
-  await screen.findByText(/Attach the reviewed PDF/)
+  await screen.findByText(/extension can attach the approved PDF/)
   expect(api.post).toHaveBeenCalledTimes(1)
   const track = screen.getByRole('button', { name: 'Log submitted application' })
   expect(track.getAttribute('aria-disabled')).toBe('true')

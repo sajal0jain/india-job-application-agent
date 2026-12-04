@@ -3,13 +3,18 @@
 import re
 from email import policy
 from email.parser import Parser
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup
 
 PORTALS = {
     "linkedin.com": ("LinkedIn", re.compile(r"^/(?:comm/)?jobs/view/[^/]+/?$")),
     "naukri.com": ("Naukri", re.compile(r"^/job-listings-[^/]+/?$")),
+    "iimjobs.com": ("iimjobs", re.compile(r"^/j/[^/]+/?$")),
+    "hirist.tech": ("Hirist", re.compile(r"^/j/[^/]+/?$")),
+    "hirist.com": ("Hirist", re.compile(r"^/j/[^/]+/?$")),
+    "indeed.com": ("Indeed", re.compile(r"^/viewjob/?$")),
+    "indeed.co.in": ("Indeed", re.compile(r"^/viewjob/?$")),
     "foundit.in": ("Foundit", re.compile(r"^/(?:job|seeker/job-details)/[^/]+/?$")),
     "instahyre.com": ("Instahyre", re.compile(r"^/job-[^/]+/?$")),
 }
@@ -25,6 +30,9 @@ def portal(url):
         return None
     for domain, (label, pattern) in PORTALS.items():
         if parsed.hostname in {domain, f"www.{domain}", f"in.{domain}"} and pattern.fullmatch(parsed.path):
+            if label == "Indeed" and not any(re.fullmatch(r"[\da-fA-F]{16}", key)
+                                             for key in parse_qs(parsed.query).get("jk", [])):
+                return None
             return label
     return None
 

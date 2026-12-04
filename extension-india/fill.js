@@ -1,5 +1,5 @@
 // Chrome serializes this function into the active tab. Keep all dependencies inside it.
-function fillApprovedFields(target, fields) {
+function fillApprovedFields(target, fields, pdfBytes = null) {
   const path = location.pathname.replace(/\/$/, '').replace(/\/(?:application|apply)$/, '')
   if (location.origin !== target.origin || path !== target.path || location.search !== target.search) {
     return { filled: 0, error: 'The tab moved away from the approved posting.' }
@@ -11,6 +11,16 @@ function fillApprovedFields(target, fields) {
     // Conflicting labels are ambiguous, so leave these for manual input.
     approved.set(key, approved.has(key) ? null : value)
   }
+  const visible = (element) => element.getClientRects().length > 0
+  const leverApply = target.origin === 'https://jobs.lever.co' &&
+    location.pathname.replace(/\/$/, '') === `${target.path}/apply` && !location.hash
+  const leverForms = leverApply ? [...document.forms].filter((form) => {
+    const action = new URL(form.action)
+    return visible(form) && form.method === 'post' && form.enctype === 'multipart/form-data' &&
+      ['', '_self'].includes(form.target) && action.origin === location.origin &&
+      action.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')
+  }) : []
+  const form = leverForms.length === 1 ? leverForms[0] : null
   const controls = new Map()
   for (const control of document.querySelectorAll('form input, form textarea')) {
     if (control.disabled || control.readOnly || control.value || !control.getClientRects().length) continue
@@ -20,7 +30,7 @@ function fillApprovedFields(target, fields) {
     if (!approved.get(key)) continue
     controls.set(key, controls.has(key) ? null : control)
   }
-  let filled = 0
+  const filledKeys = new Set()
   for (const [key, control] of controls) {
     if (!control || !control.isConnected || control.value) continue
     const value = approved.get(key)
@@ -28,9 +38,33 @@ function fillApprovedFields(target, fields) {
     const prototype = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(control, value)
     // Avoid invoking employer-side change handlers, including automatic form submission.
-    filled += 1
+    filledKeys.add(key)
   }
-  return { filled }
+  let attachment = ''
+  if (pdfBytes) {
+    attachment = 'Attach the reviewed PDF manually.'
+    const inputs = form ? Array.from(form.elements).filter((control) =>
+      control.type === 'file' && control.name === 'resume' && !control.matches(':disabled')) : []
+    if (inputs.length === 1) {
+      const [input] = inputs
+      if (input.files.length) {
+        attachment = 'Kept the résumé file already on the form.'
+      } else {
+        try {
+          const transfer = new DataTransfer()
+          transfer.items.add(new File([new Uint8Array(pdfBytes)], 'tailored-resume.pdf', { type: 'application/pdf' }))
+          input.files = transfer.files
+          if (input.files.length === 1) attachment = 'Attached the approved résumé PDF.'
+        } catch { /* Leave attachment to the applicant on unsupported forms. */ }
+      }
+    }
+  }
+  return {
+    filled: filledKeys.size,
+    filledLabels: fields.filter(({ label }) => filledKeys.has(normalize(label))).map(({ label }) => label),
+    reviewLabels: fields.filter(({ label }) => !filledKeys.has(normalize(label))).map(({ label }) => label),
+    attachment,
+  }
 }
 
 // Only the native, single-page Lever form uses this path. The employer still

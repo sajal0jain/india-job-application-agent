@@ -371,3 +371,37 @@ def test_word_cv_preview_keeps_document_wording_and_does_not_save(test_db):
     ]
     assert response.headers["Cache-Control"] == "no-store"
     assert routes.get_profile(test_db) == {"facts": []}
+
+
+@pytest.mark.asyncio
+async def test_approved_attachment_is_bound_to_lever_form_and_draft(candidate, test_db, monkeypatch):
+    job_id, _, _ = candidate
+    draft = await routes.match_job(job_id, routes.MatchInput(), test_db)
+
+    async def render(*args):
+        return b"sample PDF"
+
+    monkeypatch.setattr(routes, "render_resume", render)
+    attachment = routes.AttachResume(page_url=URL + "/apply", revision=draft["revision"])
+    with pytest.raises(HTTPException, match="approve"):
+        await routes.approved_resume(job_id, attachment, test_db)
+    await routes.approve(job_id, routes.Approval(revision=draft["revision"], confirmed=True), test_db)
+    with pytest.raises(HTTPException, match="Lever application form"):
+        await routes.approved_resume(job_id, attachment.model_copy(update={"page_url": URL}), test_db)
+    with pytest.raises(HTTPException, match="approve"):
+        await routes.approved_resume(job_id, attachment.model_copy(update={"revision": "0" * 64}), test_db)
+    response = await routes.approved_resume(job_id, attachment, test_db)
+    assert response.body == b"sample PDF" and response.headers["Cache-Control"] == "no-store"
+    routes.revoke(job_id, test_db)
+    with pytest.raises(HTTPException, match="approve"):
+        await routes.approved_resume(job_id, attachment, test_db)
+
+
+@pytest.mark.parametrize(("url", "source"), [
+    ("https://www.iimjobs.com/j/director-123", "iimjobs"),
+    ("https://www.hirist.tech/j/analytics-director-456", "Hirist"),
+    ("https://in.indeed.com/viewjob?jk=abcdef1234567890", "Indeed"),
+])
+def test_alert_preview_recognizes_additional_portals(url, source):
+    candidates = routes.alert_preview(routes.AlertText(text=f"Director of AI {url}"))["jobs"]
+    assert candidates == [{"url": url, "title": "Director of AI", "portal": source}]

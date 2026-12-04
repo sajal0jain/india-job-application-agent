@@ -145,3 +145,42 @@ def test_rescan_backfills_only_missing_linkedin_locations(test_db, monkeypatch):
     posting["location"] = "Delhi, India"
     assert discovery.import_candidates([posting], "india_linkedin_alert")["locations_updated"] == 0
     assert job.location == "Gurugram, Haryana, India (Hybrid)"
+
+
+@pytest.mark.asyncio
+async def test_selected_label_imports_titled_alerts_from_multiple_portals(test_db, monkeypatch):
+    alert = EmailMessage()
+    alert["From"] = "alerts@example.invalid"
+    alert.set_content("""
+      <a href="https://www.naukri.com/job-listings-director-of-ai-123">Director of AI</a>
+      <a href="https://www.iimjobs.com/j/head-of-analytics-456">Head of Analytics</a>
+      <a href="https://example.invalid/job/999">Director of AI</a>
+    """, subtype="html")
+    raw = base64.urlsafe_b64encode(alert.as_bytes()).decode()
+
+    def respond(request):
+        path = request.url.path
+        if path.endswith("/labels"):
+            return httpx.Response(200, json={"labels": [
+                {"name": "Career/Naukri", "id": "Label_7", "type": "user"},
+                {"name": "INBOX", "id": "INBOX", "type": "system"},
+            ]})
+        if path.endswith("/messages"):
+            assert request.url.params["labelIds"] == "Label_7"
+            assert request.url.params["q"] == "newer_than:14d"
+            return httpx.Response(200, json={"messages": [{"id": "naukri-message"}]})
+        assert path.endswith("/messages/naukri-message")
+        return httpx.Response(200, json={"raw": raw})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(gmail.httpx, "AsyncClient",
+                        lambda **kw: client(transport=httpx.MockTransport(respond), **kw))
+    monkeypatch.setattr(gmail, "_get_access_token", AsyncMock(return_value="sample-token"))
+    monkeypatch.setattr(discovery, "SessionLocal", lambda: nullcontext(test_db))
+    assert await gmail.list_gmail_labels() == ["Career/Naukri"]
+    report, = await discovery.sweep(label="Career/Naukri")
+    assert report["added"] == 2 and report["label"] == "Career/Naukri"
+    assert {row["title"] for row in report["jobs"]} == {"Director of AI", "Head of Analytics"}
+    assert {job.source for job in test_db.query(Job)} == {"india_gmail_alert_review"}
+    report, = await discovery.sweep(label="Career/Naukri")
+    assert report["added"] == 0 and report["duplicate"] == 2 and len(report["jobs"]) == 2

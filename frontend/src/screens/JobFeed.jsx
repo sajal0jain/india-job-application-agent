@@ -97,6 +97,7 @@ const SOURCE_LABELS = {
   india_adzuna: 'Adzuna', india_adzuna_review: 'Adzuna · review location',
   india_jooble: 'Jooble', india_jooble_review: 'Jooble · review location',
   india_linkedin_alert: 'LinkedIn job alert', india_linkedin_alert_review: 'LinkedIn job alert · review location',
+  india_gmail_alert: 'Gmail job alert', india_gmail_alert_review: 'Gmail job alert · review location',
   india_alert: 'Job alert', india_alert_review: 'Job alert · review location',
   india_remotive: 'Remotive', india_remotive_review: 'Remotive · review location',
   direct: 'Direct', extension: 'Extension', jobspy_linkedin: 'LinkedIn', jobspy_indeed: 'Indeed',

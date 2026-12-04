@@ -55,6 +55,7 @@ it('runs the simple search without configuring boards and displays recent discov
   })
 
   render(<JobSearch />)
+  fireEvent.click(await screen.findByText('Other search sources'))
   await screen.findByText(/Remotive is ready to search/)
   fireEvent.click(screen.getByRole('button', { name: 'Find jobs' }))
   expect(api.post).toHaveBeenCalledWith('/india-discovery/sweep?include_remote=true')
@@ -81,9 +82,38 @@ it('includes Gmail-sourced LinkedIn alerts in recent discoveries and shows scan 
   const [, request] = api.get.mock.calls.find(([path]) => path === '/jobs')
   expect(request.params.source.split(',')).toContain('india_linkedin_alert_review')
   api.post.mockResolvedValue({ data: { boards: 0, portals: ['LinkedIn job alerts'], running: false } })
+  fireEvent.click(screen.getByText('Other search sources'))
   fireEvent.click(screen.getByRole('button', { name: 'Scan LinkedIn alerts only' }))
   expect(api.post).toHaveBeenCalledWith('/india-discovery/sweep?linkedin_only=true')
   await waitFor(() => expect(api.get).toHaveBeenCalledWith('/jobs', expect.objectContaining({
     params: expect.objectContaining({ source: 'india_linkedin_alert,india_linkedin_alert_review' }),
   })))
+})
+
+it('loads labels and scans only the selected Gmail label', async () => {
+  let status = { boards: 0, portals: [], running: false, last: null }
+  api.get.mockImplementation(async (path) => ({ data: path === '/india-discovery/gmail-labels'
+    ? { labels: ['Career/LinkedIn', 'Career/Naukri'] }
+    : path === '/jobs' ? { jobs: [{ id: 'old', title: 'Earlier discovery' }] } : status }))
+  api.post.mockImplementation(async () => {
+    status = { ...status, last: {
+    finished_at: '2026-12-04T00:00:00Z', sources: [{
+      source: 'Gmail job alerts', label: 'Career/Naukri', added: 1, emails: 1, received: 1,
+      jobs: [{ id: 'new', title: 'Director of Analytics', source: 'india_gmail_alert_review' }],
+    }],
+    } }
+    return { data: status }
+  })
+  render(<JobSearch />)
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Load Gmail labels' }).getAttribute('aria-disabled')).toBeNull())
+  expect(api.post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load Gmail labels' }))
+  fireEvent.click(await screen.findByLabelText('Gmail label'))
+  fireEvent.click(screen.getByRole('option', { name: 'Career/Naukri' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Gmail label' }))
+  expect(api.post).toHaveBeenCalledExactlyOnceWith('/india-discovery/gmail-scan', { label: 'Career/Naukri' })
+  expect(await screen.findByText('Jobs from Career/Naukri')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Director of Analytics' })).toBeTruthy()
+  expect(screen.queryByText('Earlier discovery')).toBeNull()
 })

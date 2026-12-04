@@ -254,6 +254,20 @@ foreign-only restrictions. Listings retain their original Remotive links and
 source labels. The feed is refreshed at most once every six hours. Remotive
 delays public listings by 24 hours.
 
+## Search Gmail labels
+
+Connect the mailbox under **Settings → Email classification → Gmail**. On
+**Searches**, click **Load Gmail labels**, pick a label such as `linked_jobs`
+or `naukri_jobs`, and click **Scan Gmail label**. This reads up to 50 messages
+from the last 14 days under the selected label and shows the jobs matched in
+that scan, including entries already in Jobs.
+
+Use direct job links from LinkedIn, Naukri, iimjobs, Indeed, Hirist, Foundit,
+or Instahyre. The scan filters for the app's leadership search and does not
+visit portal pages. Apply labels to alert emails in Gmail before scanning.
+Use **Other search sources** for on-demand portal and employer discovery.
+The existing LinkedIn schedule can still use its configured label.
+
 ## Automatic LinkedIn job alerts
 
 1. In LinkedIn Jobs, turn on **email** alerts for the searches you want to follow.

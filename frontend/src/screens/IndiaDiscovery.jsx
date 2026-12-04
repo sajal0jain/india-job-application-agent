@@ -87,7 +87,7 @@ export default function IndiaDiscovery() {
   )
 }
 
-const DISCOVERY_SOURCES = ['employer', 'adzuna', 'jooble', 'remotive', 'alert', 'linkedin_alert']
+const DISCOVERY_SOURCES = ['employer', 'adzuna', 'jooble', 'remotive', 'alert', 'linkedin_alert', 'gmail_alert']
   .flatMap((source) => [`india_${source}`, `india_${source}_review`]).join(',')
 
 export function JobSearch() {
@@ -99,6 +99,9 @@ export function JobSearch() {
   const [jobsError, setJobsError] = useState(false)
   const [filter, setFilter] = useState('')
   const [linkedinOnly, setLinkedinOnly] = useState(false)
+  const [labels, setLabels] = useState(null)
+  const [label, setLabel] = useState('')
+  const [loadingLabels, setLoadingLabels] = useState(false)
   const running = Boolean(status?.running || starting)
   const finishedAt = status?.last?.finished_at
 
@@ -130,11 +133,28 @@ export function JobSearch() {
     return () => { active = false }
   }, [finishedAt, linkedinOnly])
 
-  async function start(onlyLinkedIn = false) {
+  async function loadLabels() {
+    setLoadingLabels(true)
+    setError('')
+    try {
+      const { data } = await api.get('/india-discovery/gmail-labels')
+      setLabels(data.labels)
+      setLabel((previous) => [previous, status?.linkedin_gmail_label]
+        .find((name) => data.labels.includes(name)) || (data.labels.length === 1 ? data.labels[0] : ''))
+    } catch (error) {
+      setError(error.response?.data?.detail || 'Could not load Gmail labels.')
+    } finally {
+      setLoadingLabels(false)
+    }
+  }
+
+  async function start(onlyLinkedIn = false, selectedLabel = '') {
     setStarting(true)
     setError('')
     try {
-      const { data } = await api.post(onlyLinkedIn ? '/india-discovery/sweep?linkedin_only=true' : '/india-discovery/sweep?include_remote=true')
+      const { data } = selectedLabel
+        ? await api.post('/india-discovery/gmail-scan', { label: selectedLabel })
+        : await api.post(onlyLinkedIn ? '/india-discovery/sweep?linkedin_only=true' : '/india-discovery/sweep?include_remote=true')
       setLinkedinOnly(onlyLinkedIn)
       setStatus(data)
     } catch (error) {
@@ -144,8 +164,10 @@ export function JobSearch() {
     }
   }
 
+  const labelResult = status?.last?.sources.find((source) => source.source === 'Gmail job alerts')
+  const results = labelResult ? (labelResult.jobs || []) : jobs
   const terms = filter.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const visible = (jobs || []).filter((job) => {
+  const visible = (results || []).filter((job) => {
     const text = `${job.title || ''} ${job.company || ''} ${job.location || ''}`.toLowerCase()
     return terms.every((term) => text.includes(term))
   })
@@ -155,16 +177,28 @@ export function JobSearch() {
 
   return (
     <Card>
-      <Heading strong>Find leadership jobs</Heading>
-      <p>Manager, Director and Head roles in AI, analytics and data science across Gurugram, Delhi NCR and remote locations open to India.</p>
-      <Button disabled={!status || running} onClick={() => start()}>{running ? 'Searching…' : 'Find jobs'}</Button>
-      {status?.portals.includes('LinkedIn job alerts') && (
-        <Button variant="secondary" disabled={running} onClick={() => start(true)}>Scan LinkedIn alerts only</Button>
-      )}
-      {remoteOnly && <p>Remotive is ready to search. Add employer boards under Search sources to cover more local roles.</p>}
+      <Heading strong>Find jobs from Gmail labels</Heading>
+      <p>Choose a label for your LinkedIn, Naukri, or other job-alert emails. The scan keeps matching leadership roles from direct posting links.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <Button variant="secondary" disabled={!status || loadingLabels || running} onClick={loadLabels}>
+          {loadingLabels ? 'Loading labels…' : labels ? 'Refresh Gmail labels' : 'Load Gmail labels'}
+        </Button>
+        {labels?.length > 0 && <>
+          <Select ariaLabel="Gmail label" value={label} placeholder="Choose a Gmail label"
+            options={labels.map((name) => [name, name])} onPick={setLabel} disabled={running} />
+          <Button disabled={running || !label} onClick={() => start(false, label)}>Scan Gmail label</Button>
+        </>}
+      </div>
+      {labels?.length === 0 && <p>No custom labels found in the connected Gmail account.</p>}
       {(error || statusError) && <p role="alert">{error || statusError}</p>}
       {status && <details>
-        <summary>Search sources</summary>
+        <summary>Other search sources</summary>
+        <p>Search for Manager, Director, and Head roles in AI, analytics, and data science.</p>
+        <Button disabled={running} onClick={() => start()}>{running ? 'Searching…' : 'Find jobs'}</Button>
+        {status.portals.includes('LinkedIn job alerts') && (
+          <Button variant="secondary" disabled={running} onClick={() => start(true)}>Scan LinkedIn alerts only</Button>
+        )}
+        {remoteOnly && <p>Remotive is ready to search. Add employer boards to cover more local roles.</p>}
         <p>Remotive runs on demand. {status.boards} employer boards configured
           {status.portals.length ? ` · ${status.portals.join(', ')}` : ''}.
           {' '}{status.enabled_hours ? `Automatic sweeps run every ${status.enabled_hours} hours while Docker is running.` : 'Scheduled sweeps are off.'}</p>
@@ -193,11 +227,11 @@ export function JobSearch() {
           </>
         )}
       </div>
-      {jobsError && <p>Could not load recent discoveries. <Link href={linkedinOnly ? "/feed?source=linkedin-alerts" : "/feed"}>{linkedinOnly ? "Open LinkedIn alert jobs in Jobs" : "Open Jobs feed"}</Link></p>}
-      {!running && status?.last && jobs?.length === 0 && <p>No open jobs from the discovery sources yet.</p>}
-      {!!jobs?.length && (
+      {!labelResult && jobsError && <p>Could not load recent discoveries. <Link href={linkedinOnly ? "/feed?source=linkedin-alerts" : "/feed"}>{linkedinOnly ? "Open LinkedIn alert jobs in Jobs" : "Open Jobs feed"}</Link></p>}
+      {!running && status?.last && results?.length === 0 && <p>No open jobs from the discovery sources yet.</p>}
+      {!running && !!results?.length && (
         <div style={{ marginTop: 14 }}>
-          <Heading strong>{linkedinOnly ? 'Recent LinkedIn alert jobs' : 'Recent discoveries'}</Heading>
+          <Heading strong>{labelResult ? `Jobs from ${labelResult.label}` : linkedinOnly ? 'Recent LinkedIn alert jobs' : 'Recent discoveries'}</Heading>
           <p><Link href={linkedinOnly ? "/feed?source=linkedin-alerts" : "/feed"}>{linkedinOnly ? "Open LinkedIn alert jobs in Jobs" : "Open Jobs feed"}</Link></p>
           <Input ariaLabel="Filter recent discoveries" value={filter} onChange={setFilter} placeholder="Filter by role, company or location" />
           {visible.length === 0 && <p>No recent jobs match this filter.</p>}

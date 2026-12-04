@@ -14,7 +14,7 @@ from backend.accounts.context import owner_context, run_in_clean_context
 from backend.accounts.settings import get_install_setting
 from backend.analyzer.location import apply_location_to_job
 from backend.analyzer.work_arrangement import apply_arrangement_to_job
-from backend.email_monitor.linkedin_alerts import gmail_label, linkedin_alerts
+from backend.email_monitor.linkedin_alerts import gmail_label, linkedin_alerts, scan_gmail_alerts
 from backend.models.db import Job, SessionLocal
 from backend.scraper._shared.dedup import make_content_hash, make_external_id
 from backend.scraper._shared.html_text import html_to_text
@@ -125,11 +125,18 @@ async def portal_page(client, source, keys, query, area, page):
     ]
 
 
-def import_candidates(postings, source, *, manual=False):
+def import_candidates(postings, source, *, manual=False, matched_jobs=None):
     counts = {"matches": 0, "review": 0, "added": 0, "duplicate": 0}
     linkedin = source == "india_linkedin_alert"
     if linkedin:
         counts["locations_updated"] = 0
+    def record(job):
+        if matched_jobs is not None and len(matched_jobs) < 100:
+            matched_jobs.setdefault(str(job.id), {
+                "id": str(job.id), "title": job.title, "company": job.company,
+                "location": job.location, "source": job.source,
+            })
+
     with SessionLocal() as db:
         for posting in postings:
             title = (posting.get("title") or "").strip()
@@ -168,6 +175,7 @@ def import_candidates(postings, source, *, manual=False):
                 continue
             counts["matches" if decision == "match" else "review"] += 1
             if existing:
+                record(existing)
                 counts["duplicate"] += 1
                 continue
             job = Job(external_id=external_id, content_hash=make_content_hash(company, title),
@@ -186,6 +194,7 @@ def import_candidates(postings, source, *, manual=False):
                     raise
                 counts["duplicate"] += 1
             else:
+                record(job)
                 counts["added"] += 1
         db.commit()
     return counts
@@ -204,7 +213,28 @@ async def scan_linkedin_alerts():
     return entry
 
 
-async def sweep(*, include_remote=False, linkedin_only=False):
+async def scan_job_label(label):
+    entry = {"source": "Gmail job alerts", "label": label}
+    try:
+        rows, scan = await asyncio.wait_for(scan_gmail_alerts(label), timeout=90)
+        matches = {}
+        entry.update(scan, received=len(rows), with_location=sum(bool(row.get("location")) for row in rows))
+        for linkedin, source in ((True, "india_linkedin_alert"), (False, "india_gmail_alert")):
+            candidates = [row for row in rows if (row.get("portal") == "LinkedIn") == linkedin]
+            if candidates:
+                counts = import_candidates(candidates, source, matched_jobs=matches)
+                for key, value in counts.items():
+                    entry[key] = entry.get(key, 0) + value
+        entry["jobs"] = list(matches.values())
+    except Exception as error:
+        logger.warning("Gmail job label scan failed (%s)", type(error).__name__)
+        entry["error"] = "Could not scan this Gmail label. Check the connection and try again."
+    return entry
+
+
+async def sweep(*, include_remote=False, linkedin_only=False, label=None):
+    if label is not None:
+        return [await scan_job_label(label)]
     if linkedin_only:
         return [await scan_linkedin_alerts()]
     report = []
@@ -286,11 +316,11 @@ class IndiaSweep:
         if hours:
             self.scheduler = asyncio.create_task(self.repeat(hours))
 
-    def trigger(self, *, include_remote=False, linkedin_only=False):
-        configured = linkedin_alerts_enabled() if linkedin_only else (include_remote or self.configured())
+    def trigger(self, *, include_remote=False, linkedin_only=False, label=None):
+        configured = bool(label) or (linkedin_alerts_enabled() if linkedin_only else (include_remote or self.configured()))
         if (self.run and not self.run.done()) or not configured:
             return False
-        self.run = run_in_clean_context(asyncio.create_task, self.execute(include_remote=include_remote, linkedin_only=linkedin_only))
+        self.run = run_in_clean_context(asyncio.create_task, self.execute(include_remote=include_remote, linkedin_only=linkedin_only, label=label))
         return True
 
     async def repeat(self, hours):
@@ -301,10 +331,10 @@ class IndiaSweep:
             else:
                 await asyncio.sleep(60)
 
-    async def execute(self, *, include_remote=False, linkedin_only=False):
+    async def execute(self, *, include_remote=False, linkedin_only=False, label=None):
         try:
             with owner_context():
-                sources = await sweep(include_remote=include_remote, linkedin_only=linkedin_only)
+                sources = await sweep(include_remote=include_remote, linkedin_only=linkedin_only, label=label)
             self.last = {"finished_at": datetime.now(timezone.utc).isoformat(), "sources": sources}
         except Exception as error:
             logger.warning("India sweep failed (%s)", type(error).__name__)

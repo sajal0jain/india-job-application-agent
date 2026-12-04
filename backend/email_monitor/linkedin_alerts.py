@@ -92,14 +92,15 @@ def _card_locations(content):
     return {key: value for key, value in locations.items() if key not in conflicts}
 
 
-def alert_postings(raw):
+def alert_postings(raw, *, linkedin_only=True):
     """Use the email's visible job title and keep only direct LinkedIn job IDs."""
     if not isinstance(raw, str) or len(raw) > MAX_MESSAGE_BYTES:
         return []
     message = BytesParser(policy=policy.default).parsebytes(
         base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
     )
-    if parseaddr(str(message.get("From", "")))[1].casefold() != SENDER:
+    sender = parseaddr(str(message.get("From", "")))[1].casefold()
+    if linkedin_only and sender != SENDER:
         return []
     body = message.get_body(preferencelist=("html", "plain"))
     if body is None:
@@ -110,7 +111,13 @@ def alert_postings(raw):
     locations = _card_locations(content) if body.get_content_type() == "text/html" else {}
     postings = {}
     for job in extract_alert(content):
-        if job["portal"] != "LinkedIn" or not job["title"]:
+        if not job["title"]:
+            continue
+        if job["portal"] != "LinkedIn":
+            if not linkedin_only and not job.get("direct_employer"):
+                postings.setdefault(job["url"], job)
+            continue
+        if sender != SENDER:
             continue
         posting_id = _posting_id(job["url"])
         if posting_id:
@@ -127,23 +134,39 @@ def gmail_label():
     return os.getenv("JN_INDIA_LINKEDIN_GMAIL_LABEL", "").strip()
 
 
-async def linkedin_alerts():
-    """Return recent alert candidates and scan counts. Never fetch a posting URL."""
+async def _user_labels(client):
+    response = await client.get(f"{GMAIL_API_BASE}/users/me/labels")
+    response.raise_for_status()
+    return {row["name"]: row["id"] for row in response.json().get("labels", [])
+            if row.get("type") == "user" and row.get("name") and row.get("id")}
+
+
+async def list_gmail_labels():
     token = await _get_access_token()
     if not token:
-        return [], {"error": "Connect or reconnect Gmail in Settings to scan LinkedIn alerts."}
+        raise ValueError("Connect or reconnect Gmail in Settings to list your labels.")
+    async with httpx.AsyncClient(timeout=15, headers={"Authorization": f"Bearer {token}"}) as client:
+        return sorted(await _user_labels(client), key=str.casefold)
+
+
+async def linkedin_alerts():
+    return await scan_gmail_alerts(gmail_label(), linkedin_only=True)
+
+
+async def scan_gmail_alerts(label, *, linkedin_only=False):
+    """Read recent alert messages. All cross-portal scans require a specific user label."""
+    if not label and not linkedin_only:
+        return [], {"error": "Choose a Gmail label before scanning."}
+    token = await _get_access_token()
+    if not token:
+        return [], {"error": "Connect or reconnect Gmail in Settings to scan job alerts."}
     postings = []
     report = {"emails": 0, "unreadable_emails": 0}
     async with httpx.AsyncClient(timeout=15, headers={"Authorization": f"Bearer {token}"}) as client:
-        mailbox = f"{GMAIL_API_BASE}/users/me"
-        base = f"{mailbox}/messages"
-        params = {"q": QUERY, "maxResults": MAX_MESSAGES}
-        label = gmail_label()
+        base = f"{GMAIL_API_BASE}/users/me/messages"
+        params = {"q": QUERY if linkedin_only else "newer_than:14d", "maxResults": MAX_MESSAGES}
         if label:
-            response = await client.get(f"{mailbox}/labels")
-            response.raise_for_status()
-            label_id = next((row["id"] for row in response.json().get("labels", [])
-                             if row.get("type") == "user" and row.get("name") == label and row.get("id")), None)
+            label_id = (await _user_labels(client)).get(label)
             if not label_id:
                 return [], {**report, "label": label, "error": "Gmail label not found. Check its exact name and the connected account."}
             params["labelIds"] = label_id
@@ -152,7 +175,7 @@ async def linkedin_alerts():
         response.raise_for_status()
         page = response.json()
         if page.get("nextPageToken"):
-            report["note"] = f"Scanned the latest {MAX_MESSAGES} LinkedIn alerts."
+            report["note"] = f"Scanned the latest {MAX_MESSAGES} messages in scope."
         for row in page.get("messages", []):
             message_id = quote(row["id"], safe="")
             response = await client.get(f"{base}/{message_id}", params={"format": "raw"})
@@ -161,7 +184,7 @@ async def linkedin_alerts():
             response.raise_for_status()
             report["emails"] += 1
             try:
-                postings.extend(alert_postings(response.json().get("raw")))
+                postings.extend(alert_postings(response.json().get("raw"), linkedin_only=linkedin_only))
             except (ValueError, LookupError):
                 report["unreadable_emails"] += 1
     return postings, report

@@ -183,6 +183,8 @@ export function JobSearch() {
               <ul>{status.last.sources.map((source, index) => <li key={index}>
                 {source.source}{source.label && ` · Gmail label: ${source.label}`} · {source.added || 0} added · {source.duplicate || 0} already seen
                 {source.emails != null && ` · ${source.emails} alert emails checked · ${source.received} posting links found`}
+                {source.with_location != null && ` · ${source.with_location} links with location`}
+                {!!source.locations_updated && ` · ${source.locations_updated} existing locations filled`}
                 {!!source.unreadable_emails && ` · ${source.unreadable_emails} unreadable emails`}
                 {!!source.capped_queries && ` · ${source.capped_queries} queries reached the page limit`}
                 {source.error && ` · ${source.error}`}{source.note && ` · ${source.note}`}

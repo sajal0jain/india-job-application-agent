@@ -105,3 +105,43 @@ async def test_linkedin_only_sweep_filters_by_exact_gmail_label(monkeypatch, fou
     assert report["label"] == label and report["emails"] == 0
     assert len(queries) == (2 if found else 1)
     assert ("error" in report) is not found
+
+
+def test_locations_are_taken_from_each_email_card():
+    message = EmailMessage()
+    message["From"] = gmail.SENDER
+    message.set_content("""
+    <html><body><h2>Job alert for India</h2>
+    <div><a href="https://www.linkedin.com/jobs/view/123">Director of AI</a>
+        <p>Example · Gurugram, Haryana, India (Hybrid)</p></div>
+    <div><a href="https://www.linkedin.com/jobs/view/456">Head of Analytics</a>
+        <p>Example Two</p><p>India (Remote)</p></div>
+    <div><a href="https://www.linkedin.com/jobs/view/789">Director of Data Science</a>
+        <p>Example Three</p></div>
+    <footer>Jobs in India</footer></body></html>
+    """, subtype="html")
+    jobs = gmail.alert_postings(base64.urlsafe_b64encode(message.as_bytes()).decode())
+    assert [(job["title"], job.get("location")) for job in jobs] == [
+        ("Director of AI", "Gurugram, Haryana, India (Hybrid)"),
+        ("Head of Analytics", "India (Remote)"),
+        ("Director of Data Science", None),
+    ]
+
+
+def test_rescan_backfills_only_missing_linkedin_locations(test_db, monkeypatch):
+    monkeypatch.setattr(discovery, "SessionLocal", lambda: nullcontext(test_db))
+    posting = {"title": "Director of Analytics", "url": "https://www.linkedin.com/jobs/view/100"}
+    discovery.import_candidates([posting], "india_linkedin_alert")
+    job = test_db.query(Job).one()
+    job.status, job.saved = "saved", True
+    test_db.commit()
+
+    posting["location"] = "Gurugram, Haryana, India (Hybrid)"
+    result = discovery.import_candidates([posting], "india_linkedin_alert")
+    assert result["locations_updated"] == 1 and result["added"] == 0
+    assert job.location == posting["location"] and job.arr_hybrid and job.loc_country == "IN"
+    assert job.status == "saved" and job.saved and job.source == "india_linkedin_alert"
+
+    posting["location"] = "Delhi, India"
+    assert discovery.import_candidates([posting], "india_linkedin_alert")["locations_updated"] == 0
+    assert job.location == "Gurugram, Haryana, India (Hybrid)"

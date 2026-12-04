@@ -9,15 +9,87 @@ from email.utils import parseaddr
 from urllib.parse import quote, urlsplit
 
 import httpx
+from bs4 import BeautifulSoup
 
 from backend.email_monitor.gmail_client import GMAIL_API_BASE, _get_access_token
-from backend.scraper.alert_intake import extract_alert
+from backend.analyzer.location import parse
+from backend.scraper.alert_intake import extract_alert, portal
 
 SENDER = "jobalerts-noreply@linkedin.com"
 QUERY = f"newer_than:14d from:{SENDER}"
 MAX_MESSAGES = 50
 MAX_MESSAGE_BYTES = 750_000
 POSTING_PATH = re.compile(r"/(?:comm/)?jobs/view/(?:[^/]+-)?([0-9]+)/?")
+
+
+_LAYOUT_SUFFIX = r"(?:\s*\((?:remote|hybrid|on[ -]?site)\))?"
+_LOCAL = re.compile(
+    r"(?:gurugram|gurgaon|(?:new )?delhi(?:[ -]?ncr)?|(?:greater )?noida|ghaziabad|faridabad)" + _LAYOUT_SUFFIX, re.I,
+)
+_REMOTE = re.compile(r"(?:remote|worldwide remote|remote worldwide|remote global|work from home)", re.I)
+
+
+def _posting_id(url):
+    if portal(url) == "LinkedIn":
+        match = POSTING_PATH.fullmatch(urlsplit(url).path)
+        if match:
+            return match[1]
+    return None
+
+
+def _reported_location(line):
+    explicit = re.fullmatch(r"(?:job )?location\s*:\s*(.+)", line, re.I)
+    value = explicit[1] if explicit else re.split(r"\s+[·•|]\s+", line)[-1]
+    if not 2 <= len(value) <= 140 or "http" in value.lower():
+        return ""
+    if explicit or _LOCAL.fullmatch(value) or _REMOTE.fullmatch(value):
+        return value
+    place = parse(value)
+    # The general parser can treat free text as a city. Require a recognized
+    # country/region and a geographic-looking metadata fragment here.
+    if (place.get("country") or place.get("region")) and (
+        not place.get("city") or "," in value
+    ) and not re.search(r"\b(?:jobs?|alerts?|posted|applicants?)\b", value, re.I):
+        return value
+    return ""
+
+
+def _card_locations(content):
+    soup = BeautifulSoup(content, "html.parser")
+    locations = {}
+    conflicts = set()
+    for anchor in soup.find_all("a", href=True):
+        posting_id = _posting_id(anchor["href"])
+        if not posting_id or not anchor.get_text(" ", strip=True):
+            continue
+        for card in anchor.parents:
+            if card.name in {"body", "html", "[document]"}:
+                break
+            texts = list(card.stripped_strings)
+            if len(texts) > 12 or any(
+                other_id != posting_id
+                for link in card.find_all("a", href=True)
+                if (other_id := _posting_id(link["href"]))
+            ):
+                break
+            last_title = next(anchor.stripped_strings, "")
+            try:
+                after_title = texts[texts.index(last_title) + 1:]
+            except ValueError:
+                continue
+            candidates = {
+                location for text in after_title[:4]
+                if (location := _reported_location(" ".join(text.split())))
+            }
+            if candidates:
+                if len(candidates) == 1:
+                    location, = candidates
+                    if locations.setdefault(posting_id, location) != location:
+                        conflicts.add(posting_id)
+                else:
+                    conflicts.add(posting_id)
+                break
+    return {key: value for key, value in locations.items() if key not in conflicts}
 
 
 def alert_postings(raw):
@@ -35,14 +107,19 @@ def alert_postings(raw):
     content = body.get_content()
     if not isinstance(content, str):
         return []
+    locations = _card_locations(content) if body.get_content_type() == "text/html" else {}
     postings = {}
     for job in extract_alert(content):
         if job["portal"] != "LinkedIn" or not job["title"]:
             continue
-        match = POSTING_PATH.fullmatch(urlsplit(job["url"]).path)
-        if match:
-            url = f"https://www.linkedin.com/jobs/view/{match[1]}"
-            postings.setdefault(url, {**job, "url": url})
+        posting_id = _posting_id(job["url"])
+        if posting_id:
+            url = f"https://www.linkedin.com/jobs/view/{posting_id}"
+            location = locations.get(posting_id)
+            candidate = {**job, "url": url}
+            if location:
+                candidate["location"] = location
+            postings.setdefault(url, candidate)
     return list(postings.values())
 
 

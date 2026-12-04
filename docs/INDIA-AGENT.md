@@ -288,8 +288,11 @@ delays public listings by 24 hours.
 
 The owner’s sweep checks up to 50 recent emails (14 days) from LinkedIn's job
 alert sender. It extracts titled direct posting links, filters for leadership
-roles, and deduplicates repeats by LinkedIn posting ID. Results can lack
-employer, location, or full posting text. Confirm eligibility on the posting
+roles, and deduplicates repeats by LinkedIn posting ID. When a job card
+includes a location, the import copies it and can fill an empty location on a previously imported LinkedIn alert job. The scan reports
+how many posting links included a location and how many saved jobs were updated.
+Results can still lack employer, location, or full posting text. Confirm
+eligibility on the posting
 and paste its description into the Application Queue for CV matching. Matches
 enter the feed as new jobs for review. The scanner only contacts Google and
 its coverage depends on the alerts LinkedIn sends to the connected mailbox.

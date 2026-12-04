@@ -127,13 +127,17 @@ async def portal_page(client, source, keys, query, area, page):
 
 def import_candidates(postings, source, *, manual=False):
     counts = {"matches": 0, "review": 0, "added": 0, "duplicate": 0}
+    linkedin = source == "india_linkedin_alert"
+    if linkedin:
+        counts["locations_updated"] = 0
     with SessionLocal() as db:
         for posting in postings:
             title = (posting.get("title") or "").strip()
             if not manual and not role_level(title):
                 continue
             decision, _, location = location_match(posting)
-            if decision == "outside" and not manual:
+            outside = decision == "outside" and not manual
+            if outside and not (linkedin and location):
                 continue
             url = (posting.get("url") or "").strip()
             try:
@@ -147,10 +151,23 @@ def import_candidates(postings, source, *, manual=False):
                     continue
             except ValueError:
                 continue
-            counts["matches" if decision == "match" else "review"] += 1
             company = (posting.get("company") or "").strip()[:240]
             external_id = make_external_id(company, title, url)
-            if db.query(Job.id).filter(Job.external_id == external_id).first():
+            query = db.query(Job).filter(Job.external_id == external_id)
+            existing = (query.with_for_update() if linkedin and location else query).first()
+            if existing and linkedin and location and not (existing.location or "").strip() and existing.source in {
+                "india_linkedin_alert", "india_linkedin_alert_review",
+            }:
+                existing.location = location[:500]
+                if decision == "match":
+                    existing.source = source
+                apply_arrangement_to_job(existing, structured=posting.get("arrangement"))
+                apply_location_to_job(existing)
+                counts["locations_updated"] += 1
+            if outside:
+                continue
+            counts["matches" if decision == "match" else "review"] += 1
+            if existing:
                 counts["duplicate"] += 1
                 continue
             job = Job(external_id=external_id, content_hash=make_content_hash(company, title),
@@ -178,7 +195,8 @@ async def scan_linkedin_alerts():
     entry = {"source": "LinkedIn job alerts"}
     try:
         rows, scan = await asyncio.wait_for(linkedin_alerts(), timeout=90)
-        entry.update(scan, received=len(rows), **import_candidates(rows, "india_linkedin_alert"))
+        entry.update(scan, received=len(rows), with_location=sum(bool(row.get("location")) for row in rows),
+                     **import_candidates(rows, "india_linkedin_alert"))
     except Exception as error:
         logger.warning("LinkedIn alert scan failed (%s)", type(error).__name__)
         entry["error"] = "Could not read LinkedIn job alerts from Gmail. Check the connection and try again."
